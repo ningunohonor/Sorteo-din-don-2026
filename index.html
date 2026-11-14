@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RadarLive - Ubicación en Tiempo Real</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Ajuste para que el mapa ocupe el espacio correcto sin desbordar */
+        #map {
+            height: 100%;
+            width: 100%;
+            z-index: 1;
+        }
+        /* Animación de pulso para el marcador en vivo */
+        .pulse-marker {
+            display: block;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: #2563eb;
+            border: 3px solid #ffffff;
+            box-shadow: 0 0 0 rgba(37, 99, 235, 0.4);
+            animation: pulse 2s infinite;
+        }
+        .pulse-marker-receiver {
+            display: block;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #10b981;
+            border: 3px solid #ffffff;
+            box-shadow: 0 0 0 rgba(16, 185, 129, 0.4);
+            animation: pulse-green 2s infinite;
+        }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.7); }
+            70% { box-shadow: 0 0 0 18px rgba(37, 99, 235, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
+        }
+        @keyframes pulse-green {
+            0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+            70% { box-shadow: 0 0 0 15px rgba(16, 185, 129, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+        }
+        /* Ocultar barra de desplazamiento en contenedores limpios */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 h-screen flex flex-col overflow-hidden">
+
+    <!-- Barra Superior -->
+    <header class="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between shadow-sm z-20 shrink-0">
+        <div class="flex items-center gap-2.5">
+            <div class="bg-blue-600 text-white p-2 rounded-xl shadow-sm">
+                <i data-lucide="navigation" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-lg leading-tight text-slate-900">RadarLive</h1>
+                <p class="text-xs text-slate-500 hidden sm:block">Ubicación GPS en tiempo real</p>
+            </div>
+        </div>
+
+        <!-- Selector de Modo / Estado de Conexión -->
+        <div class="flex items-center gap-2 sm:gap-3">
+            <!-- Indicador de estado -->
+            <div id="status-badge" class="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200 transition-colors">
+                <span id="status-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                <span id="status-text">Inactivo</span>
+            </div>
+
+            <!-- Botón para cambiar entre modo Emisor y Receptor -->
+            <button id="toggle-mode-btn" class="text-xs font-medium px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition flex items-center gap-1.5">
+                <i data-lucide="repeat" class="w-3.5 h-3.5"></i>
+                <span id="toggle-mode-text">Ver una sala</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Notificación / Toast flotante -->
+    <div id="toast-container" class="fixed top-16 left-1/2 transform -translate-x-1/2 z-50 pointer-events-none transition-all duration-300 opacity-0 translate-y-[-10px]">
+        <div id="toast-box" class="bg-slate-900 text-white px-4 py-2.5 rounded-2xl shadow-lg text-sm font-medium flex items-center gap-2">
+            <i id="toast-icon" data-lucide="info" class="w-4 h-4 text-blue-400"></i>
+            <span id="toast-message">Mensaje</span>
+        </div>
+    </div>
+
+    <!-- Contenedor Principal: Mapa + Panel Lateral/Inferior -->
+    <main class="flex-1 flex flex-col lg:flex-row relative overflow-hidden">
+        
+        <!-- Área del Mapa -->
+        <div class="relative flex-1 h-[55vh] lg:h-full w-full bg-slate-200">
+            <div id="map"></div>
+
+            <!-- Botones flotantes sobre el mapa -->
+            <div class="absolute bottom-4 right-4 z-10 flex flex-col gap-2">
+                <button id="btn-center-map" title="Centrar en ubicación" class="bg-white hover:bg-slate-50 text-slate-700 p-3 rounded-2xl shadow-md border border-slate-200 transition active:scale-95">
+                    <i data-lucide="crosshair" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Banner de Error de Permisos GPS -->
+            <div id="gps-error-banner" class="hidden absolute top-4 left-4 right-4 z-10 bg-red-50 border border-red-200 text-red-800 p-4 rounded-2xl shadow-md flex items-start gap-3">
+                <i data-lucide="alert-triangle" class="w-5 h-5 text-red-600 shrink-0 mt-0.5"></i>
+                <div class="flex-1 text-sm">
+                    <p class="font-semibold" id="gps-error-title">Permiso de ubicación denegado</p>
+                    <p class="text-xs text-red-700 mt-0.5" id="gps-error-desc">Activa el GPS y permite el acceso a la ubicación en tu navegador para continuar.</p>
+                </div>
+                <button id="btn-retry-gps" class="text-xs font-semibold bg-red-600 text-white px-3 py-1.5 rounded-xl hover:bg-red-700 transition shrink-0">
+                    Reintentar
+                </button>
+            </div>
+        </div>
+
+        <!-- Panel de Control (Inferior en móvil, Lateral en escritorio) -->
+        <aside class="w-full lg:w-[400px] xl:w-[440px] bg-white border-t lg:border-t-0 lg:border-l border-slate-200 flex flex-col h-[45vh] lg:h-full z-10 shadow-xl lg:shadow-none">
+            <div class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-5 no-scrollbar">
+
+                <!-- ========================================== -->
+                <!-- VISTA 1: MODO EMISOR (COMPARTIR UBICACIÓN) -->
+                <!-- ========================================== -->
+                <div id="sender-panel" class="space-y-4">
+                    
+                    <!-- Control Principal de Transmisión -->
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-4">
+                        <div class="flex items-center justify-between mb-3">
+                            <div>
+                                <h2 class="font-semibold text-slate-900 text-base">Tu Ubicación en Vivo</h2>
+                                <p class="text-xs text-slate-500">Comparte tu posición exacta al instante</p>
+                            </div>
+                            <span id="live-pill" class="hidden items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-700">
+                                <span class="w-2 h-2 rounded-full bg-red-600 animate-ping"></span>
+                                EN VIVO
+                            </span>
+                        </div>
+
+                        <button id="btn-toggle-broadcast" class="w-full py-3 px-4 rounded-xl font-semibold text-sm text-white bg-blue-600 hover:bg-blue-700 shadow-sm transition flex items-center justify-center gap-2 active:scale-[0.99]">
+                            <i data-lucide="radio" class="w-4 h-4"></i>
+                            <span id="btn-broadcast-text">Iniciar Transmisión en Vivo</span>
+                        </button>
+                    </div>
+
+                    <!-- Tarjeta de Compartir Enlace y Código (Visible al transmitir o generar sala) -->
+                    <div id="share-card" class="bg-blue-50/60 border border-blue-200 rounded-2xl p-4 space-y-3 transition-all">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-semibold uppercase tracking-wider text-blue-800">Sala Activa</span>
+                            <span id="room-code-display" class="font-mono text-sm font-bold bg-white px-2.5 py-0.5 rounded-lg border border-blue-200 text-blue-700">------</span>
+                        </div>
+
+                        <p class="text-xs text-slate-600">Envía este enlace para que otra persona vea tu movimiento en el mapa:</p>
+
+                        <!-- Input con enlace -->
+                        <div class="flex items-center gap-2">
+                            <input id="share-url-input" type="text" readonly value="Inicia transmisión para generar enlace..." class="w-full text-xs bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-slate-600 focus:outline-none select-all">
+                            <button id="btn-copy-link" title="Copiar enlace" class="bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 p-2.5 rounded-xl transition shrink-0 active:scale-95">
+                                <i data-lucide="copy" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+
+                        <!-- Botones Rápidos de Compartir -->
+                        <div class="grid grid-cols-2 gap-2 pt-1">
+                            <button id="btn-whatsapp" class="flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#20bd5a] text-white text-xs font-semibold py-2.5 px-3 rounded-xl transition shadow-sm">
+                                <i data-lucide="message-circle" class="w-4 h-4"></i>
+                                WhatsApp
+                            </button>
+                            <button id="btn-native-share" class="flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold py-2.5 px-3 rounded-xl transition shadow-sm">
+                                <i data-lucide="share-2" class="w-4 h-4"></i>
+                                Compartir
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Detalles de Telemetría GPS -->
+                    <div class="border border-slate-200 rounded-2xl p-4 space-y-3">
+                        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Datos GPS Actuales</h3>
+                        
+                        <div class="flex items-start gap-2.5">
+                            <i data-lucide="map-pin" class="w-4 h-4 text-blue-600 shrink-0 mt-0.5"></i>
+                            <div class="flex-1">
+                                <p class="text-xs text-slate-400">Dirección aproximada</p>
+                                <p id="sender-address" class="text-sm font-medium text-slate-800 leading-snug">Obteniendo ubicación...</p>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+                            <div>
+                                <p class="text-xs text-slate-400">Coordenadas</p>
+                                <p id="sender-coords" class="text-xs font-mono font-medium text-slate-700 mt-0.5">-- , --</p>
+                            </div>
+                            <div>
+                                <p class="text-xs text-slate-400">Precisión GPS</p>
+                                <p id="sender-accuracy" class="text-xs font-medium text-slate-700 mt-0.5">-- metros</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ========================================== -->
+                <!-- VISTA 2: MODO RECEPTOR (VER A OTRA PERSONA)-->
+                <!-- ========================================== -->
+                <div id="receiver-panel" class="hidden space-y-4">
+                    
+                    <!-- Buscador de Sala (si entra sin enlace directo) -->
+                    <div id="join-room-box" class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+                        <h2 class="font-semibold text-slate-900 text-sm">Conectar a una ubicación</h2>
+                        <div class="flex gap-2">
+                            <input id="input-room-code" type="text" placeholder="Código de sala (ej. A7X9K2)" class="w-full text-sm uppercase font-mono bg-white border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:border-blue-500">
+                            <button id="btn-join-room" class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 py-2 rounded-xl transition shrink-0">
+                                Ver
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Tarjeta de Estado de la Persona Rastreada -->
+                    <div id="target-info-card" class="hidden border border-slate-200 rounded-2xl p-4 space-y-4">
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-10 h-10 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold">
+                                    <i data-lucide="user" class="w-5 h-5"></i>
+                                </div>
+                                <div>
+                                    <div class="flex items-center gap-2">
+                                        <h3 class="font-semibold text-slate-900 text-sm">Ubicación Compartida</h3>
+                                        <span id="target-live-badge" class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-700">EN VIVO</span>
+                                    </div>
+                                    <p class="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
+                                        <i data-lucide="clock" class="w-3 h-3"></i>
+                                        Actualizado: <span id="target-last-update" class="font-medium text-slate-700">--:--:--</span>
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Dirección del objetivo -->
+                        <div class="flex items-start gap-2.5">
+                            <i data-lucide="navigation-2" class="w-4 h-4 text-blue-600 shrink-0 mt-0.5"></i>
+                            <div>
+                                <p class="text-xs text-slate-400">Ubicación actual</p>
+                                <p id="target-address" class="text-sm font-medium text-slate-800 leading-snug">Cargando dirección...</p>
+                                <p id="target-coords" class="text-xs font-mono text-slate-500 mt-1">-- , --</p>
+                            </div>
+                        </div>
+
+                        <!-- Distancia entre ambos -->
+                        <div class="bg-slate-50 rounded-xl p-3 border border-slate-200/70 flex items-center justify-between">
+                            <div>
+                                <p class="text-xs text-slate-500">Distancia hasta esa persona</p>
+                                <p id="distance-value" class="text-base font-bold text-slate-900 mt-0.5">Activa tu GPS para calcular</p>
+                            </div>
+                            <button id="btn-enable-my-gps" class="text-xs font-semibold bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 px-3 py-2 rounded-xl shadow-sm transition">
+                                Mi GPS
+                            </button>
+                        </div>
+
+                        <!-- Botón de Indicaciones en Google Maps -->
+                        <a id="btn-google-maps" href="#" target="_blank" rel="noopener noreferrer" class="w-full py-3 px-4 rounded-xl font-semibold text-sm text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition flex items-center justify-center gap-2">
+                            <i data-lucide="map" class="w-4 h-4"></i>
+                            Cómo llegar (Google Maps)
+                        </a>
+                    </div>
+                </div>
+
+            </div>
+        </aside>
+    </main>
+
+    <!-- Firebase SDKs y Lógica Principal -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Inicializar iconos Lucide
+        lucide.createIcons();
+
+        // ==========================================
+        // 1. CONFIGURACIÓN DE FIREBASE Y ESTADO
+        // ==========================================
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'radar-live-default';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+
+        let app, auth, db, currentUser = null;
+        let isFirebaseReady = false;
+
+        // Estado de la aplicación
+        const state = {
+            mode: 'sender', // 'sender' | 'receiver'
+            isBroadcasting: false,
+            roomId: null,
+            watchId: null,
+            myPosition: null, // { lat, lng, accuracy, address }
+            targetPosition: null, // { lat, lng, accuracy, address, updatedAt, active }
+            unsubscribeRoom: null,
+            lastGeocodeTime: 0,
+            lastGeocodedCoords: null
+        };
+
+        // Elementos DOM frecuentes
+        const els = {
+            statusBadge: document.getElementById('status-badge'),
+            statusDot: document.getElementById('status-dot'),
+            statusText: document.getElementById('status-text'),
+            toggleModeBtn: document.getElementById('toggle-mode-btn'),
+            toggleModeText: document.getElementById('toggle-mode-text'),
+            senderPanel: document.getElementById('sender-panel'),
+            receiverPanel: document.getElementById('receiver-panel'),
+            btnToggleBroadcast: document.getElementById('btn-toggle-broadcast'),
+            btnBroadcastText: document.getElementById('btn-broadcast-text'),
+            livePill: document.getElementById('live-pill'),
+            roomCodeDisplay: document.getElementById('room-code-display'),
+            shareUrlInput: document.getElementById('share-url-input'),
+            btnCopyLink: document.getElementById('btn-copy-link'),
+            btnWhatsapp: document.getElementById('btn-whatsapp'),
+            btnNativeShare: document.getElementById('btn-native-share'),
+            senderAddress: document.getElementById('sender-address'),
+            senderCoords: document.getElementById('sender-coords'),
+            senderAccuracy: document.getElementById('sender-accuracy'),
+            gpsErrorBanner: document.getElementById('gps-error-banner'),
+            gpsErrorTitle: document.getElementById('gps-error-title'),
+            gpsErrorDesc: document.getElementById('gps-error-desc'),
+            btnRetryGps: document.getElementById('btn-retry-gps'),
+            btnCenterMap: document.getElementById('btn-center-map'),
+            // Receptor
+            inputRoomCode: document.getElementById('input-room-code'),
+            btnJoinRoom: document.getElementById('btn-join-room'),
+            targetInfoCard: document.getElementById('target-info-card'),
+            targetLiveBadge: document.getElementById('target-live-badge'),
+            targetLastUpdate: document.getElementById('target-last-update'),
+            targetAddress: document.getElementById('target-address'),
+            targetCoords: document.getElementById('target-coords'),
+            distanceValue: document.getElementById('distance-value'),
+            btnEnableMyGps: document.getElementById('btn-enable-my-gps'),
+            btnGoogleMaps: document.getElementById('btn-google-maps')
+        };
+
+        // ==========================================
+        // 2. INICIALIZACIÓN DEL MAPA LEAFLET
+        // ==========================================
+        // Coordenadas iniciales por defecto (Ciudad de México)
+        const defaultCenter = [19.4326, -99.1332];
+        const map = L.map('map', { zoomControl: false }).setView(defaultCenter, 13);
+
+        L.control.zoom({ position: 'topright' }).addTo(map);
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; OpenStreetMap'
+        }).addTo(map);
+
+        // Iconos personalizados
+        const senderIcon = L.divIcon({
+            className: 'custom-div-icon',
+            html: `<div class="pulse-marker"></div>`,
+            iconSize: [22, 22],
+            iconAnchor: [11, 11]
+        });
+
+        const receiverIcon = L.divIcon({
+            className: 'custom-div-icon',
+            html: `<div class="pulse-marker-receiver"></div>`,
+            iconSize: [20, 20],
+            iconAnchor: [10, 10]
+        });
+
+        let myMarker = null;
+        let myAccuracyCircle = null;
+        let targetMarker = null;
+        let connectionLine = null;
+
+        // ==========================================
+        // 3. FUNCIONES DE UTILIDAD (TOAST, DISTANCIA, GEOCODING)
+        // ==========================================
+        let toastTimeout;
+        function showToast(message, iconName = 'info') {
+            const container = document.getElementById('toast-container');
+            const msgEl = document.getElementById('toast-message');
+            const iconEl = document.getElementById('toast-icon');
+            
+            msgEl.textContent = message;
+            iconEl.setAttribute('data-lucide', iconName);
+            lucide.createIcons();
+
+            container.classList.remove('opacity-0', 'translate-y-[-10px]');
+            container.classList.add('opacity-100', 'translate-y-0');
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                container.classList.remove('opacity-100', 'translate-y-0');
+                container.classList.add('opacity-0', 'translate-y-[-10px]');
+            }, 3000);
+        }
+
+        // Generar código corto de sala (6 caracteres)
+        function generateRoomCode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = '';
+            for (let i = 0; i < 6; i++) {
+                code += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return code;
+        }
+
+        // Fórmula de Haversine para distancia entre dos puntos (en metros)
+        function calculateDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371e3; // Radio de la Tierra en metros
+            const φ1 = lat1 * Math.PI / 180;
+            const φ2 = lat2 * Math.PI / 180;
+            const Δφ = (lat2 - lat1) * Math.PI / 180;
+            const Δλ = (lon2 - lon1) * Math.PI / 180;
+
+            const a = Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
+                      Math.cos(φ1) * Math.cos(φ2) *
+                      Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+            return R * c;
+        }
+
+        function formatDistance(meters) {
+            if (meters < 1000) {
+                return `${Math.round(meters)} metros`;
+            }
+            return `${(meters / 1000).toFixed(2)} km`;
+        }
+
+        // Geocodificación inversa usando Nominatim (OpenStreetMap) con limitación de frecuencia
+        async function getApproximateAddress(lat, lng) {
+            const now = Date.now();
+            // Evitar consultas excesivas (mínimo cada 10 segundos o si se movió > 30m)
+            if (state.lastGeocodedCoords && (now - state.lastGeocodeTime < 10000)) {
+                const dist = calculateDistance(lat, lng, state.lastGeocodedCoords.lat, state.lastGeocodedCoords.lng);
+                if (dist < 30 && state.myPosition?.address) {
+                    return state.myPosition.address;
+                }
+            }
+
+            try {
+                state.lastGeocodeTime = now;
+                state.lastGeocodedCoords = { lat, lng };
+                const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=es`);
+                if (!res.ok) throw new Error('Error en geocodificación');
+                const data = await res.json();
+                
+                if (data && data.address) {
+                    const addr = data.address;
+                    const road = addr.road || addr.pedestrian || addr.suburb || '';
+                    const house = addr.house_number ? ` #${addr.house_number}` : '';
+                    const area = addr.neighbourhood || addr.suburb || addr.city_district || '';
+                    const city = addr.city || addr.town || addr.village || addr.state || '';
+                    
+                    const parts = [`${road}${house}`, area, city].filter(Boolean);
+                    return parts.length > 0 ? parts.join(', ') : data.display_name;
+                }
+                return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+            } catch (error) {
+                return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+            }
+        }
+
+        // ==========================================
+        // 4. INICIALIZACIÓN DE FIREBASE AUTH
+        // ==========================================
+        async function initFirebase() {
+            if (!firebaseConfig) {
+                console.warn("Configuración de Firebase no detectada.");
+                return;
+            }
+            try {
+                app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                }
+                isFirebaseReady = true;
+                
+                // Revisar si hay parámetro ?sala= en la URL al cargar
+                checkUrlForRoom();
+            } catch (err) {
+                console.error("Error inicializando Firebase:", err);
+                showToast("Error de conexión con el servidor", "wifi-off");
+            }
+        }
+
+        // ==========================================
+        // 5. GEOLOCALIZACIÓN DEL NAVEGADOR
+        // ==========================================
+        function startGpsTracking(isForReceiverSelf = false) {
+            if (!('geolocation' in navigator)) {
+                showGpsError("Navegador no compatible", "Tu navegador no soporta la API de Geolocalización.");
+                return;
+            }
+
+            els.gpsErrorBanner.classList.add('hidden');
+
+            if (state.watchId !== null) {
+                navigator.geolocation.clearWatch(state.watchId);
+            }
+
+            state.watchId = navigator.geolocation.watchPosition(
+                async (position) => {
+                    els.gpsErrorBanner.classList.add('hidden');
+                    const { latitude, longitude, accuracy } = position.coords;
+
+                    // Obtener dirección aproximada
+                    const address = await getApproximateAddress(latitude, longitude);
+
+                    state.myPosition = {
+                        lat: latitude,
+                        lng: longitude,
+                        accuracy: Math.round(accuracy),
+                        address
+                    };
+
+                    updateMyMapMarker(isForReceiverSelf);
+
+                    if (state.mode === 'sender') {
+                        updateSenderUI();
+                        if (state.isBroadcasting) {
+                            syncLocationToFirestore();
+                        }
+                    } else if (state.mode === 'receiver') {
+                        updateDistanceBetweenPoints();
+                    }
+                },
+                (error) => {
+                    handleGpsError(error);
+                },
+                {
+                    enableHighAccuracy: true,
+                    timeout: 15000,
+                    maximumAge: 0
+                }
+            );
+        }
+
+        function handleGpsError(error) {
+            let title = "Error de ubicación";
+            let desc = "No se pudo obtener tu posición GPS.";
+
+            switch (error.code) {
+                case error.PERMISSION_DENIED:
+                    title = "Permiso de ubicación denegado";
+                    desc = "Haz clic en el icono de candado/ubicación en la barra de direcciones para permitir el acceso.";
+                    break;
+                case error.POSITION_UNAVAILABLE:
+                    title = "Señal GPS no disponible";
+                    desc = "Asegúrate de tener el GPS activado en tu dispositivo.";
+                    break;
+                case error.TIMEOUT:
+                    title = "Tiempo de espera agotado";
+                    desc = "Tardó demasiado en obtener la ubicación. Reintentando...";
+                    break;
+            }
+            showGpsError(title, desc);
+        }
+
+        function showGpsError(title, desc) {
+            els.gpsErrorTitle.textContent = title;
+            els.gpsErrorDesc.textContent = desc;
+            els.gpsErrorBanner.classList.remove('hidden');
+        }
+
+        function updateMyMapMarker(isReceiver = false) {
+            if (!state.myPosition) return;
+            const { lat, lng, accuracy } = state.myPosition;
+            const iconToUse = isReceiver ? receiverIcon : senderIcon;
+
+            if (!myMarker) {
+                myMarker = L.marker([lat, lng], { icon: iconToUse }).addTo(map);
+                myMarker.bindPopup(isReceiver ? "Tu ubicación actual" : "Estás transmitiendo desde aquí");
+                
+                myAccuracyCircle = L.circle([lat, lng], {
+                    radius: accuracy,
+                    color: isReceiver ? '#10b981' : '#2563eb',
+                    fillColor: isReceiver ? '#10b981' : '#2563eb',
+                    fillOpacity: 0.1,
+                    weight: 1
+                }).addTo(map);
+
+                if (!isReceiver) {
+                    map.setView([lat, lng], 16);
+                }
+            } else {
+                myMarker.setLatLng([lat, lng]);
+                myAccuracyCircle.setLatLng([lat, lng]);
+                myAccuracyCircle.setRadius(accuracy);
+            }
+        }
+
+        function updateSenderUI() {
+            if (!state.myPosition) return;
+            const { lat, lng, accuracy, address } = state.myPosition;
+            els.senderAddress.textContent = address;
+            els.senderCoords.textContent = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+            els.senderAccuracy.textContent = `± ${accuracy} metros`;
+        }
+
+        // ==========================================
+        // 6. TRANSMISIÓN EN VIVO (MODO EMISOR)
+        // ==========================================
+        function toggleBroadcast() {
+            if (!state.isBroadcasting) {
+                // Iniciar transmisión
+                if (!state.roomId) {
+                    state.roomId = generateRoomCode();
+                }
+                state.isBroadcasting = true;
+                updateBroadcastUI(true);
+                
+                // Asegurar que el GPS esté activo
+                if (!state.watchId) {
+                    startGpsTracking(false);
+                } else if (state.myPosition) {
+                    syncLocationToFirestore();
+                }
+                
+                showToast("Transmisión en vivo iniciada", "radio");
+            } else {
+                // Detener transmisión
+                state.isBroadcasting = false;
+                updateBroadcastUI(false);
+                markBroadcastStoppedInFirestore();
+                showToast("Transmisión detenida", "square");
+            }
+        }
+
+        function updateBroadcastUI(active) {
+            if (active) {
+                els.btnToggleBroadcast.classList.remove('bg-blue-600', 'hover:bg-blue-700');
+                els.btnToggleBroadcast.classList.add('bg-red-600', 'hover:bg-red-700');
+                els.btnBroadcastText.textContent = "Detener Transmisión";
+                els.livePill.classList.remove('hidden');
+                els.livePill.classList.add('inline-flex');
+
+                // Badge superior
+                els.statusBadge.className = "flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-red-50 text-red-700 border border-red-200";
+                els.statusDot.className = "w-2 h-2 rounded-full bg-red-600 animate-ping";
+                els.statusText.textContent = "Transmitiendo";
+
+                // Generar enlace compartible
+                const url = new URL(window.location.href);
+                url.searchParams.set('sala', state.roomId);
+                els.roomCodeDisplay.textContent = state.roomId;
+                els.shareUrlInput.value = url.toString();
+            } else {
+                els.btnToggleBroadcast.classList.remove('bg-red-600', 'hover:bg-red-700');
+                els.btnToggleBroadcast.classList.add('bg-blue-600', 'hover:bg-blue-700');
+                els.btnBroadcastText.textContent = "Reanudar Transmisión";
+                els.livePill.classList.add('hidden');
+                els.livePill.classList.remove('inline-flex');
+
+                // Badge superior
+                els.statusBadge.className = "flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200";
+                els.statusDot.className = "w-2 h-2 rounded-full bg-amber-500";
+                els.statusText.textContent = "Detenido";
+            }
+        }
+
+        async function syncLocationToFirestore() {
+            if (!isFirebaseReady || !currentUser || !state.roomId || !state.myPosition) return;
+
+            try {
+                // Regla 1: Ruta pública estricta para compartir entre usuarios
+                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'live_locations', state.roomId);
+                await setDoc(roomRef, {
+                    lat: state.myPosition.lat,
+                    lng: state.myPosition.lng,
+                    accuracy: state.myPosition.accuracy,
+                    address: state.myPosition.address,
+                    active: true,
+                    updatedAt: serverTimestamp(),
+                    clientTime: Date.now(),
+                    senderId: currentUser.uid
+                }, { merge: true });
+            } catch (err) {
+                console.error("Error sincronizando ubicación:", err);
+            }
+        }
+
+        async function markBroadcastStoppedInFirestore() {
+            if (!isFirebaseReady || !currentUser || !state.roomId) return;
+            try {
+                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'live_locations', state.roomId);
+                await setDoc(roomRef, {
+                    active: false,
+                    clientTime: Date.now()
+                }, { merge: true });
+            } catch (err) {
+                console.error("Error actualizando estado detenido:", err);
+            }
+        }
+
+        // ==========================================
+        // 7. MODO RECEPTOR (ESCUCHAR SALA EN VIVO)
+        // ==========================================
+        function switchMode(newMode) {
+            state.mode = newMode;
+            
+            if (newMode === 'receiver') {
+                els.senderPanel.classList.add('hidden');
+                els.receiverPanel.classList.remove('hidden');
+                els.toggleModeText.textContent = "Compartir mi GPS";
+                
+                // Detener transmisión propia si estaba activa
+                if (state.isBroadcasting) {
+                    toggleBroadcast();
+                }
+                if (state.watchId) {
+                    navigator.geolocation.clearWatch(state.watchId);
+                    state.watchId = null;
+                }
+                if (myMarker) {
+                    map.removeLayer(myMarker);
+                    myMarker = null;
+                }
+                if (myAccuracyCircle) {
+                    map.removeLayer(myAccuracyCircle);
+                    myAccuracyCircle = null;
+                }
+
+                els.statusBadge.className = "flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200";
+                els.statusDot.className = "w-2 h-2 rounded-full bg-blue-600";
+                els.statusText.textContent = "Modo Receptor";
+            } else {
+                els.receiverPanel.classList.add('hidden');
+                els.senderPanel.classList.remove('hidden');
+                els.toggleModeText.textContent = "Ver una sala";
+
+                // Limpiar suscripción de receptor
+                if (state.unsubscribeRoom) {
+                    state.unsubscribeRoom();
+                    state.unsubscribeRoom = null;
+                }
+                if (targetMarker) {
+                    map.removeLayer(targetMarker);
+                    targetMarker = null;
+                }
+                if (connectionLine) {
+                    map.removeLayer(connectionLine);
+                    connectionLine = null;
+                }
+
+                // Limpiar parámetro de URL
+                const url = new URL(window.location.href);
+                url.searchParams.delete('sala');
+                window.history.replaceState({}, '', url);
+
+                els.statusBadge.className = "flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200";
+                els.statusDot.className = "w-2 h-2 rounded-full bg-slate-400";
+                els.statusText.textContent = "Inactivo";
+
+                startGpsTracking(false);
+            }
+        }
+
+        function subscribeToRoom(roomCode) {
+            const cleanCode = roomCode.trim().toUpperCase();
+            if (!cleanCode) {
+                showToast("Ingresa un código de sala válido", "alert-circle");
+                return;
+            }
+
+            if (!isFirebaseReady || !currentUser) {
+                showToast("Conectando con el servidor, intenta de nuevo...", "loader");
+                return;
+            }
+
+            if (state.unsubscribeRoom) {
+                state.unsubscribeRoom();
+            }
+
+            state.roomId = cleanCode;
+            els.inputRoomCode.value = cleanCode;
+            els.targetInfoCard.classList.remove('hidden');
+            els.targetAddress.textContent = "Buscando señal de la sala...";
+
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'live_locations', cleanCode);
+
+            state.unsubscribeRoom = onSnapshot(roomRef, (docSnap) => {
+                if (!docSnap.exists()) {
+                    els.targetLiveBadge.textContent = "SIN SEÑAL";
+                    els.targetLiveBadge.className = "px-2 py-0.5 text-[10px] font-bold rounded-full bg-slate-200 text-slate-600";
+                    els.targetAddress.textContent = "Sala no encontrada o aún no inicia transmisión.";
+                    return;
+                }
+
+                const data = docSnap.data();
+                state.targetPosition = data;
+
+                // Actualizar estado activo/detenido
+                if (data.active) {
+                    els.targetLiveBadge.textContent = "EN VIVO";
+                    els.targetLiveBadge.className = "px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-700";
+                } else {
+                    els.targetLiveBadge.textContent = "DETENIDO";
+                    els.targetLiveBadge.className = "px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-700";
+                }
+
+                // Hora de actualización
+                const timeDate = data.clientTime ? new Date(data.clientTime) : new Date();
+                els.targetLastUpdate.textContent = timeDate.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+                // Dirección y coordenadas
+                els.targetAddress.textContent = data.address || `${data.lat.toFixed(5)}, ${data.lng.toFixed(5)}`;
+                els.targetCoords.textContent = `${data.lat.toFixed(5)}, ${data.lng.toFixed(5)} (±${data.accuracy || 10}m)`;
+
+                // Enlace a Google Maps
+                els.btnGoogleMaps.href = `https://www.google.com/maps/dir/?api=1&destination=${data.lat},${data.lng}`;
+
+                // Actualizar marcador en el mapa
+                if (!targetMarker) {
+                    targetMarker = L.marker([data.lat, data.lng], { icon: senderIcon }).addTo(map);
+                    targetMarker.bindPopup("Ubicación compartida").openPopup();
+                    map.setView([data.lat, data.lng], 16);
+                } else {
+                    targetMarker.setLatLng([data.lat, data.lng]);
+                }
+
+                updateDistanceBetweenPoints();
+            }, (error) => {
+                console.error("Error escuchando sala:", error);
+                showToast("Error al recibir datos en vivo", "wifi-off");
+            });
+        }
+
+        function updateDistanceBetweenPoints() {
+            if (!state.targetPosition) return;
+
+            if (!state.myPosition) {
+                els.distanceValue.textContent = "Activa tu GPS para calcular";
+                return;
+            }
+
+            const dist = calculateDistance(
+                state.myPosition.lat,
+                state.myPosition.lng,
+                state.targetPosition.lat,
+                state.targetPosition.lng
+            );
+
+            els.distanceValue.textContent = formatDistance(dist);
+
+            // Dibujar línea punteada entre ambos puntos en el mapa
+            const latlngs = [
+                [state.myPosition.lat, state.myPosition.lng],
+                [state.targetPosition.lat, state.targetPosition.lng]
+            ];
+
+            if (!connectionLine) {
+                connectionLine = L.polyline(latlngs, {
+                    color: '#3b82f6',
+                    weight: 3,
+                    opacity: 0.7,
+                    dashArray: '8, 8'
+                }).addTo(map);
+            } else {
+                connectionLine.setLatLngs(latlngs);
+            }
+        }
+
+        // ==========================================
+        // 8. EVENTOS DE INTERFAZ Y COMPARTIR
+        // ==========================================
+        els.btnToggleBroadcast.addEventListener('click', toggleBroadcast);
+
+        els.toggleModeBtn.addEventListener('click', () => {
+            switchMode(state.mode === 'sender' ? 'receiver' : 'sender');
+        });
+
+        els.btnRetryGps.addEventListener('click', () => {
+            startGpsTracking(state.mode === 'receiver');
+        });
+
+        els.btnCenterMap.addEventListener('click', () => {
+            if (state.mode === 'receiver' && state.targetPosition) {
+                if (state.myPosition) {
+                    const bounds = L.latLngBounds([
+                        [state.myPosition.lat, state.myPosition.lng],
+                        [state.targetPosition.lat, state.targetPosition.lng]
+                    ]);
+                    map.fitBounds(bounds, { padding: [50, 50] });
+                } else {
+                    map.setView([state.targetPosition.lat, state.targetPosition.lng], 16);
+                }
+            } else if (state.myPosition) {
+                map.setView([state.myPosition.lat, state.myPosition.lng], 16);
+            } else {
+                showToast("Aún no se detecta ubicación", "map-pin");
+            }
+        });
+
+        // Copiar enlace al portapapeles (usando execCommand por compatibilidad con iframes)
+        els.btnCopyLink.addEventListener('click', () => {
+            if (!state.roomId) {
+                showToast("Primero inicia la transmisión en vivo", "info");
+                return;
+            }
+            els.shareUrlInput.select();
+            els.shareUrlInput.setSelectionRange(0, 99999);
+            try {
+                document.execCommand('copy');
+                showToast("Enlace copiado al portapapeles", "check");
+            } catch (err) {
+                showToast("No se pudo copiar el enlace", "alert-circle");
+            }
+        });
+
+        // Compartir por WhatsApp
+        els.btnWhatsapp.addEventListener('click', () => {
+            if (!state.roomId) {
+                showToast("Primero inicia la transmisión en vivo", "info");
+                return;
+            }
+            const link = els.shareUrlInput.value;
+            const text = encodeURIComponent(`Sigue mi ubicación en tiempo real aquí: ${link}`);
+            window.open(`https://api.whatsapp.com/send?text=${text}`, '_blank');
+        });
+
+        // Compartir nativo (Web Share API)
+        els.btnNativeShare.addEventListener('click', async () => {
+            if (!state.roomId) {
+                showToast("Primero inicia la transmisión en vivo", "info");
+                return;
+            }
+            const link = els.shareUrlInput.value;
+            if (navigator.share) {
+                try {
+                    await navigator.share({
+                        title: 'Mi ubicación en tiempo real',
+                        text: 'Sigue mi recorrido en vivo en RadarLive:',
+                        url: link
+                    });
+                } catch (err) {
+                    // Usuario canceló compartir
+                }
+            } else {
+                els.btnCopyLink.click();
+            }
+        });
+
+        // Eventos del Receptor
+        els.btnJoinRoom.addEventListener('click', () => {
+            subscribeToRoom(els.inputRoomCode.value);
+        });
+
+        els.inputRoomCode.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                subscribeToRoom(els.inputRoomCode.value);
+            }
+        });
+
+        els.btnEnableMyGps.addEventListener('click', () => {
+            showToast("Activando tu GPS para calcular distancia...", "navigation");
+            startGpsTracking(true);
+        });
+
+        // Verificar URL inicial
+        function checkUrlForRoom() {
+            const params = new URLSearchParams(window.location.search);
+            const roomParam = params.get('sala');
+            if (roomParam) {
+                switchMode('receiver');
+                subscribeToRoom(roomParam);
+            } else {
+                // Preparar código de sala inicial y obtener ubicación previa
+                state.roomId = generateRoomCode();
+                els.roomCodeDisplay.textContent = state.roomId;
+                const url = new URL(window.location.href);
+                url.searchParams.set('sala', state.roomId);
+                els.shareUrlInput.value = url.toString();
+                
+                startGpsTracking(false);
+            }
+        }
+
+        // Arrancar aplicación
+        window.addEventListener('load', () => {
+            initFirebase();
+        });
+    </script>
+</body>
+</html>
