@@ -120,8 +120,8 @@
                             <div id="formAlertText" class="font-medium"></div>
                         </div>
 
-                        <!-- Formulario -->
-                        <form id="registrationForm" novalidate class="space-y-5">
+                        <!-- Contenedor sin <form> para evitar recargas en GitHub Pages -->
+                        <div id="registro-box" class="space-y-5">
                             <!-- Campo: Nombre Completo -->
                             <div>
                                 <label for="fullName" class="block text-sm font-semibold text-slate-700 mb-1.5">
@@ -162,10 +162,11 @@
                                         <i data-lucide="hash" class="w-5 h-5"></i>
                                     </div>
                                     <input 
-                                        type="text" 
+                                        type="tel" 
                                         id="purchaseCode" 
                                         name="purchaseCode"
                                         inputmode="numeric"
+                                        pattern="[0-9]*"
                                         placeholder="Ingresa solo números (ej. 9876543210)"
                                         maxlength="20"
                                         class="w-full pl-11 pr-10 py-3.5 bg-slate-50/70 border border-slate-200 rounded-2xl text-slate-900 font-mono tracking-wider placeholder-slate-400 placeholder:font-sans placeholder:tracking-normal focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all text-base"
@@ -190,15 +191,16 @@
                             <!-- Botón Principal -->
                             <div class="pt-2">
                                 <button 
-                                    type="submit" 
-                                    id="submitBtn"
+                                    type="button" 
+                                    id="btn-registrar"
+                                    onclick="if(window.procesarRegistroDinDon) window.procesarRegistroDinDon(event)"
                                     class="w-full py-4 px-6 rounded-2xl font-display font-bold text-base sm:text-lg text-white bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 bg-[length:200%_auto] hover:bg-right shadow-lg shadow-indigo-500/30 hover:shadow-indigo-500/40 active:scale-[0.99] transition-all duration-300 flex items-center justify-center gap-2.5 cursor-pointer"
                                 >
                                     <i data-lucide="gift" class="w-5 h-5"></i>
                                     <span>Registrar Compra y Participar</span>
                                 </button>
                             </div>
-                        </form>
+                        </div>
                     </div>
 
                     <p class="text-center text-xs text-slate-400 flex items-center justify-center gap-1.5 pt-5 mt-5 border-t border-slate-100">
@@ -431,20 +433,25 @@
     <!-- ===================================================================== -->
     <!-- LÓGICA JAVASCRIPT DE LA APLICACIÓN                                    -->
     <!-- ===================================================================== -->
-    <script id="embedded-records" type="application/json">[]</script>
+    <script id="registros-guardados" type="application/json">[]</script>
     <script>
         document.addEventListener('DOMContentLoaded', () => {
-            // Inicializar íconos de Lucide
-            lucide.createIcons();
+            // Inicializar íconos de Lucide de forma segura
+            if (window.lucide) {
+                lucide.createIcons();
+            }
 
             // Constantes de almacenamiento y probabilidad fija del 20%
             const STORAGE_KEY = 'dindon_promo_history_v1';
             const WIN_PROBABILITY = 0.20; // Probabilidad estricta del 20% de ganar
 
+            // Arreglo en memoria como respaldo principal si localStorage está bloqueado
+            let registrosMemoria = [];
+
             // Referencias al DOM
-            const form = document.getElementById('registrationForm');
             const fullNameInput = document.getElementById('fullName');
             const purchaseCodeInput = document.getElementById('purchaseCode');
+            const btnRegistrar = document.getElementById('btn-registrar');
             const digitCounter = document.getElementById('digitCounter');
             const digitProgressBar = document.getElementById('digitProgressBar');
             const codeStatusIcon = document.getElementById('codeStatusIcon');
@@ -478,23 +485,30 @@
             const clearHistoryBtn = document.getElementById('clearHistoryBtn');
             const exportHtmlBtn = document.getElementById('exportHtmlBtn');
 
-            // Estado en memoria (combina registros incrustados en HTML y localStorage)
-            let participations = loadParticipations();
-
-            // Renderizar historial inicial
+            // Cargar historial inicial combinando script JSON incrustado y localStorage
+            registrosMemoria = loadParticipations();
             renderHistory();
 
             // -----------------------------------------------------------------
             // 1. VALIDACIÓN EN TIEMPO REAL DEL CÓDIGO DE COMPRA
             // -----------------------------------------------------------------
             purchaseCodeInput.addEventListener('input', (e) => {
-                // Filtrar automáticamente para permitir solo números
                 const cleaned = e.target.value.replace(/\D/g, '');
                 if (e.target.value !== cleaned) {
                     e.target.value = cleaned;
                 }
                 validateCodeField(cleaned, true);
                 hideGeneralAlert();
+            });
+
+            // Permitir presionar Enter en los inputs sin recargar la página
+            [fullNameInput, purchaseCodeInput].forEach(input => {
+                input.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        procesarRegistro(e);
+                    }
+                });
             });
 
             fullNameInput.addEventListener('input', () => {
@@ -510,14 +524,11 @@
                 const onlyDigits = /^\d+$/.test(trimmed);
                 const digitCount = (trimmed.match(/\d/g) || []).length;
 
-                // Actualizar contador visual
                 digitCounter.textContent = `${digitCount} / 10 dígitos`;
 
-                // Actualizar barra de progreso
                 const percentage = Math.min((digitCount / 10) * 100, 100);
                 digitProgressBar.style.width = `${percentage}%`;
 
-                // Caso 1: Campo vacío
                 if (trimmed.length === 0) {
                     digitCounter.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 transition-colors';
                     digitProgressBar.className = 'h-full bg-slate-300 transition-all duration-300 rounded-full';
@@ -530,17 +541,15 @@
                     return false;
                 }
 
-                // Caso 2: Contiene letras, espacios o símbolos
                 if (!onlyDigits) {
                     digitCounter.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 transition-colors';
                     digitProgressBar.className = 'h-full bg-red-500 transition-all duration-300 rounded-full';
                     codeStatusIcon.innerHTML = `<i data-lucide="alert-circle" class="w-5 h-5 text-red-500"></i>`;
-                    lucide.createIcons();
+                    if (window.lucide) lucide.createIcons();
                     showCodeError('El código solo debe contener números (sin letras ni espacios).');
                     return false;
                 }
 
-                // Caso 3: Solo números, pero menos de 10 dígitos
                 if (digitCount < 10) {
                     digitCounter.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 transition-colors';
                     digitProgressBar.className = 'h-full bg-indigo-500 transition-all duration-300 rounded-full';
@@ -553,11 +562,10 @@
                     return false;
                 }
 
-                // Caso 4: ¡Válido! (10 o más dígitos numéricos)
                 digitCounter.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 transition-colors';
                 digitProgressBar.className = 'h-full bg-emerald-500 transition-all duration-300 rounded-full';
                 codeStatusIcon.innerHTML = `<i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-500"></i>`;
-                lucide.createIcons();
+                if (window.lucide) lucide.createIcons();
                 codeError.classList.add('hidden');
                 purchaseCodeInput.classList.remove('border-red-400', 'focus:ring-red-500');
                 return true;
@@ -579,14 +587,16 @@
             }
 
             // -----------------------------------------------------------------
-            // 2. ENVÍO DEL FORMULARIO Y LÓGICA DEL SORTEO
+            // 2. PROCESAMIENTO DEL REGISTRO Y LÓGICA DEL SORTEO (SIN <form>)
             // -----------------------------------------------------------------
-            form.addEventListener('submit', (e) => {
-                e.preventDefault();
+            function procesarRegistro(e) {
+                if (e && typeof e.preventDefault === 'function') {
+                    e.preventDefault();
+                }
                 hideGeneralAlert();
 
                 const name = fullNameInput.value.trim();
-                const code = purchaseCodeInput.value.trim();
+                const code = purchaseCodeInput.value.replace(/\D/g, '').trim();
 
                 // Validar nombre
                 let isNameValid = true;
@@ -606,17 +616,9 @@
                     return;
                 }
 
-                // Verificar si el código ya fue registrado anteriormente
-                const alreadyUsed = participations.some(item => item.rawCode === code);
-                if (alreadyUsed) {
-                    showGeneralAlert(`El código de compra "${code}" ya fue registrado anteriormente. Por favor intenta con otro ticket.`);
-                    purchaseCodeInput.focus();
-                    return;
-                }
-
-                // Determinar resultado del sorteo
-                // Verificar si el código ya fue registrado anteriormente (sin repetir)
-                const alreadyUsed = participations.some(item => item.rawCode === code);
+                // Revisar duplicados en memoria, localStorage y JSON incrustado
+                const todosLosRegistros = loadParticipations();
+                const alreadyUsed = todosLosRegistros.some(item => item.rawCode === code);
                 if (alreadyUsed) {
                     showGeneralAlert('Este código de compra ya fue registrado anteriormente. No se puede repetir.');
                     showCodeError('Este código de compra ya fue registrado anteriormente. No se puede repetir.');
@@ -641,18 +643,30 @@
                     folio: generatedFolio
                 };
 
-                // Guardar en localStorage, actualizar respaldo incrustado en HTML y refrescar tabla
-                participations.unshift(newEntry);
-                saveParticipations(participations);
+                // Guardar en arreglo en memoria, localStorage y script incrustado
+                registrosMemoria.unshift(newEntry);
+                saveParticipations(registrosMemoria);
                 renderHistory();
 
                 // Mostrar modal con resultado
                 openResultModal(newEntry);
 
-                // Resetear formulario
-                form.reset();
+                // Limpiar campos manualmente
+                fullNameInput.value = '';
+                purchaseCodeInput.value = '';
                 resetCodeIndicators();
-            });
+            }
+
+            // Exponer en window para el onclick directo y enlazar addEventListener
+            window.procesarRegistroDinDon = procesarRegistro;
+            if (btnRegistrar) {
+                btnRegistrar.addEventListener('click', (e) => {
+                    // Evitar doble disparo si onclick ya lo ejecutó en el mismo tick
+                    if (e.detail !== 0) {
+                        procesarRegistro(e);
+                    }
+                });
+            }
 
             function resetCodeIndicators() {
                 digitCounter.textContent = '0 / 10 dígitos';
@@ -664,30 +678,158 @@
             }
 
             // -----------------------------------------------------------------
-            // 5. HISTORIAL Y PERSISTENCIA EN LOCALSTORAGE + HTML INCRUSTADO
+            // 3. GENERADORES DE FOLIO Y FORMATEO
+            // -----------------------------------------------------------------
+            function generateUniqueFolio(prefix) {
+                const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+                const block = () => {
+                    let str = '';
+                    for (let i = 0; i < 4; i++) {
+                        str += chars.charAt(Math.floor(Math.random() * chars.length));
+                    }
+                    return str;
+                };
+                return `${prefix}-${block()}-${block()}`;
+            }
+
+            function maskPurchaseCode(code) {
+                if (code.length <= 4) return code;
+                const visibleEnd = code.slice(-4);
+                return '••••••' + visibleEnd;
+            }
+
+            function formatDateTime(date) {
+                try {
+                    return date.toLocaleString('es-MX', {
+                        day: '2-digit',
+                        month: '2-digit',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                    });
+                } catch (e) {
+                    return date.toISOString().slice(0, 16).replace('T', ' ');
+                }
+            }
+
+            // -----------------------------------------------------------------
+            // 4. MODAL DE RESULTADOS Y COPIADO AL PORTAPAPELES
+            // -----------------------------------------------------------------
+            function openResultModal(entry) {
+                generatedFolioText.textContent = entry.folio;
+                modalCopyBtnText.textContent = 'Copiar código';
+                modalCopyBtn.classList.remove('bg-emerald-600', 'hover:bg-emerald-700');
+                modalCopyBtn.classList.add('bg-indigo-600', 'hover:bg-indigo-700');
+
+                if (entry.isWinner) {
+                    modalHeader.className = 'p-6 sm:p-7 text-center text-white relative overflow-hidden bg-gradient-to-br from-emerald-600 via-teal-600 to-indigo-700';
+                    modalIconWrapper.className = 'w-16 h-16 rounded-2xl mx-auto mb-3 flex items-center justify-center shadow-lg bg-white/20 text-white';
+                    modalIconWrapper.innerHTML = `<i data-lucide="trophy" class="w-9 h-9"></i>`;
+                    modalBadge.className = 'inline-block px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider mb-2 bg-amber-300 text-slate-900';
+                    modalBadge.textContent = '¡Código Ganador!';
+                    modalTitle.textContent = '¡Felicidades, ganaste!';
+                    modalMessage.innerHTML = `<strong>${escapeHtml(entry.name)}</strong>, tu compra ha resultado ganadora en el sorteo oficial de <strong>Din don</strong>.`;
+                    codeBoxLabel.textContent = 'Tu código ganador oficial';
+
+                    whatsappActionBox.className = 'rounded-2xl p-4 mb-5 text-left border bg-emerald-50 border-emerald-200 text-emerald-900';
+                    whatsappInstructionText.innerHTML = '<strong>Paso obligatorio:</strong> Copia tu código ganador y compártelo ahora mismo en el grupo oficial de WhatsApp de <strong>Din don</strong> para validar tu premio.';
+                    whatsappBtnLabel.textContent = 'Compartir código en el grupo de WhatsApp';
+
+                    // Lanzar confeti de celebración si está disponible
+                    if (typeof confetti === 'function') {
+                        try {
+                            confetti({
+                                particleCount: 90,
+                                spread: 70,
+                                origin: { y: 0.6 }
+                            });
+                        } catch (err) {}
+                    }
+                } else {
+                    modalHeader.className = 'p-6 sm:p-7 text-center text-white relative overflow-hidden bg-gradient-to-br from-slate-800 via-indigo-900 to-slate-900';
+                    modalIconWrapper.className = 'w-16 h-16 rounded-2xl mx-auto mb-3 flex items-center justify-center shadow-lg bg-white/10 text-indigo-200';
+                    modalIconWrapper.innerHTML = `<i data-lucide="ticket" class="w-9 h-9"></i>`;
+                    modalBadge.className = 'inline-block px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider mb-2 bg-indigo-500/30 text-indigo-200 border border-indigo-400/30';
+                    modalBadge.textContent = 'Registro Completado';
+                    modalTitle.textContent = '¡Gracias por participar!';
+                    modalMessage.innerHTML = `Hola <strong>${escapeHtml(entry.name)}</strong>, en esta ocasión tu código no resultó premiado, pero tu participación ha quedado registrada en <strong>Din don</strong>.`;
+                    codeBoxLabel.textContent = 'Tu folio de participación';
+
+                    whatsappActionBox.className = 'rounded-2xl p-4 mb-5 text-left border bg-indigo-50/70 border-indigo-200 text-slate-700';
+                    whatsappInstructionText.innerHTML = 'Únete a nuestro grupo oficial de WhatsApp de <strong>Din don</strong> para enterarte de próximas dinámicas y más información.';
+                    whatsappBtnLabel.textContent = 'Ir al grupo de WhatsApp de Din don';
+                }
+
+                resultModal.classList.remove('hidden');
+                resultModal.classList.add('flex');
+                if (window.lucide) lucide.createIcons();
+            }
+
+            function closeResultModal() {
+                resultModal.classList.add('hidden');
+                resultModal.classList.remove('flex');
+            }
+
+            if (closeModalBtn) {
+                closeModalBtn.addEventListener('click', closeResultModal);
+            }
+            if (modalContinueBtn) {
+                modalContinueBtn.addEventListener('click', closeResultModal);
+            }
+            if (resultModal) {
+                resultModal.addEventListener('click', (e) => {
+                    if (e.target === resultModal) {
+                        closeResultModal();
+                    }
+                });
+            }
+
+            if (modalCopyBtn) {
+                modalCopyBtn.addEventListener('click', () => {
+                    const codeToCopy = generatedFolioText.textContent.trim();
+                    copyTextToClipboard(codeToCopy, () => {
+                        modalCopyBtnText.textContent = '¡Código copiado!';
+                        modalCopyBtn.classList.remove('bg-indigo-600', 'hover:bg-indigo-700');
+                        modalCopyBtn.classList.add('bg-emerald-600', 'hover:bg-emerald-700');
+
+                        setTimeout(() => {
+                            modalCopyBtnText.textContent = 'Copiar código';
+                            modalCopyBtn.classList.remove('bg-emerald-600', 'hover:bg-emerald-700');
+                            modalCopyBtn.classList.add('bg-indigo-600', 'hover:bg-indigo-700');
+                        }, 2500);
+                    });
+                });
+            }
+
+            // -----------------------------------------------------------------
+            // 5. HISTORIAL Y PERSISTENCIA BLINDADA (MEMORIA + LOCALSTORAGE + HTML)
             // -----------------------------------------------------------------
             function loadParticipations() {
                 let embeddedList = [];
                 try {
-                    const embeddedEl = document.getElementById('embedded-records');
+                    const embeddedEl = document.getElementById('registros-guardados');
                     if (embeddedEl && embeddedEl.textContent.trim()) {
-                        embeddedList = JSON.parse(embeddedEl.textContent.trim());
+                        const parsed = JSON.parse(embeddedEl.textContent.trim());
+                        if (Array.isArray(parsed)) embeddedList = parsed;
                     }
                 } catch (err) {
-                    console.error('Error leyendo registros incrustados en el HTML:', err);
+                    console.warn('No se pudieron leer registros incrustados:', err);
                 }
 
                 let localList = [];
                 try {
-                    const data = localStorage.getItem(STORAGE_KEY);
-                    localList = data ? JSON.parse(data) : [];
+                    if (typeof window !== 'undefined' && window.localStorage) {
+                        const data = window.localStorage.getItem(STORAGE_KEY);
+                        const parsed = data ? JSON.parse(data) : [];
+                        if (Array.isArray(parsed)) localList = parsed;
+                    }
                 } catch (err) {
-                    console.error('Error leyendo localStorage:', err);
+                    console.warn('localStorage bloqueado o no disponible, usando respaldo en memoria:', err);
                 }
 
-                // Unificar sin duplicados por código de compra
+                // Unificar registros en memoria, incrustados y localStorage sin duplicados
                 const mergedMap = new Map();
-                [...embeddedList, ...localList].forEach(item => {
+                [...embeddedList, ...localList, ...registrosMemoria].forEach(item => {
                     if (item && item.rawCode) {
                         mergedMap.set(item.rawCode, item);
                     }
@@ -696,27 +838,34 @@
                 const unified = Array.from(mergedMap.values()).sort((a, b) => (b.id || 0) - (a.id || 0));
                 if (unified.length > 0) {
                     try {
-                        localStorage.setItem(STORAGE_KEY, JSON.stringify(unified));
+                        if (typeof window !== 'undefined' && window.localStorage) {
+                            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(unified));
+                        }
                     } catch (e) {}
                 }
                 return unified;
             }
 
             function saveParticipations(list) {
+                registrosMemoria = Array.isArray(list) ? list : [];
                 try {
-                    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+                    if (typeof window !== 'undefined' && window.localStorage) {
+                        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(registrosMemoria));
+                    }
                 } catch (err) {
-                    console.error('Error guardando en localStorage:', err);
+                    console.warn('No se pudo guardar en localStorage, se conserva en memoria:', err);
                 }
                 // Actualizar el nodo JSON dentro del propio documento HTML
-                const embeddedEl = document.getElementById('embedded-records');
-                if (embeddedEl) {
-                    embeddedEl.textContent = JSON.stringify(list);
-                }
+                try {
+                    const embeddedEl = document.getElementById('registros-guardados');
+                    if (embeddedEl) {
+                        embeddedEl.textContent = JSON.stringify(registrosMemoria);
+                    }
+                } catch (err) {}
             }
 
             function renderHistory() {
-                if (participations.length === 0) {
+                if (registrosMemoria.length === 0) {
                     emptyHistoryState.classList.remove('hidden');
                     historyTableContainer.classList.add('hidden');
                     clearHistoryBtn.classList.add('hidden');
@@ -729,7 +878,7 @@
                 clearHistoryBtn.classList.remove('hidden');
                 exportHtmlBtn.classList.remove('hidden');
 
-                historyTableBody.innerHTML = participations.map(item => {
+                historyTableBody.innerHTML = registrosMemoria.map(item => {
                     const badgeHtml = item.isWinner
                         ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
                                <i data-lucide="check-circle-2" class="w-3 h-3 text-emerald-600"></i> Ganador
@@ -762,49 +911,53 @@
                     `;
                 }).join('');
 
-                lucide.createIcons();
+                if (window.lucide) lucide.createIcons();
             }
 
             // Descargar una copia del archivo HTML actual con los registros guardados adentro
             exportHtmlBtn.addEventListener('click', () => {
-                const embeddedEl = document.getElementById('embedded-records');
-                if (embeddedEl) {
-                    embeddedEl.textContent = JSON.stringify(participations);
+                try {
+                    const embeddedEl = document.getElementById('registros-guardados');
+                    if (embeddedEl) {
+                        embeddedEl.textContent = JSON.stringify(registrosMemoria);
+                    }
+                    const fullHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+                    const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.download = 'index.html';
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    URL.revokeObjectURL(url);
+                } catch (err) {
+                    console.error('Error al exportar copia HTML:', err);
                 }
-                const fullHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
-                const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
-                const url = URL.createObjectURL(blob);
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = 'sorteo-dindon-registros.html';
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
-                URL.revokeObjectURL(url);
             });
 
             // Limpiar historial sin usar confirm() nativo (doble clic de confirmación)
             let clearConfirmTimeout = null;
             clearHistoryBtn.addEventListener('click', () => {
                 if (clearHistoryBtn.dataset.confirming === 'true') {
-                    participations = [];
+                    registrosMemoria = [];
                     saveParticipations([]);
                     renderHistory();
                     clearHistoryBtn.dataset.confirming = 'false';
                     clearHistoryBtn.innerHTML = `<i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Limpiar historial`;
-                    lucide.createIcons();
+                    if (window.lucide) lucide.createIcons();
                 } else {
                     clearHistoryBtn.dataset.confirming = 'true';
                     clearHistoryBtn.innerHTML = `<i data-lucide="alert-circle" class="w-3.5 h-3.5"></i> ¿Confirmar borrado?`;
                     clearHistoryBtn.classList.add('bg-red-100', 'text-red-700');
-                    lucide.createIcons();
+                    if (window.lucide) lucide.createIcons();
 
                     clearTimeout(clearConfirmTimeout);
                     clearConfirmTimeout = setTimeout(() => {
                         clearHistoryBtn.dataset.confirming = 'false';
                         clearHistoryBtn.classList.remove('bg-red-100', 'text-red-700');
                         clearHistoryBtn.innerHTML = `<i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Limpiar historial`;
-                        lucide.createIcons();
+                        if (window.lucide) lucide.createIcons();
                     }, 3000);
                 }
             });
@@ -825,26 +978,42 @@
                 });
             };
 
-            // Utilidad compatible con iframes para copiar al portapapeles
+            // Utilidad compatible con móviles, iframes y GitHub Pages para copiar al portapapeles
             function copyTextToClipboard(text, onSuccess) {
-                const textArea = document.createElement('textarea');
-                textArea.value = text;
-                textArea.style.position = 'fixed';
-                textArea.style.top = '-9999px';
-                textArea.style.left = '-9999px';
-                document.body.appendChild(textArea);
-                textArea.focus();
-                textArea.select();
+                const fallbackCopy = () => {
+                    const textArea = document.createElement('textarea');
+                    textArea.value = text;
+                    textArea.setAttribute('readonly', '');
+                    textArea.style.position = 'fixed';
+                    textArea.style.top = '0';
+                    textArea.style.left = '-9999px';
+                    document.body.appendChild(textArea);
+                    textArea.focus();
+                    textArea.select();
+                    textArea.setSelectionRange(0, 99999);
 
-                try {
-                    const successful = document.execCommand('copy');
-                    if (successful && onSuccess) {
-                        onSuccess();
+                    try {
+                        const successful = document.execCommand('copy');
+                        if (successful && onSuccess) {
+                            onSuccess();
+                        }
+                    } catch (err) {
+                        console.error('No se pudo copiar el texto con execCommand:', err);
                     }
-                } catch (err) {
-                    console.error('No se pudo copiar el texto:', err);
+                    document.body.removeChild(textArea);
+                };
+
+                if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                    navigator.clipboard.writeText(text)
+                        .then(() => {
+                            if (onSuccess) onSuccess();
+                        })
+                        .catch(() => {
+                            fallbackCopy();
+                        });
+                } else {
+                    fallbackCopy();
                 }
-                document.body.removeChild(textArea);
             }
 
             // Sanitizar texto para evitar XSS
