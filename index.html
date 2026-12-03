@@ -3,1003 +3,856 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>RadarLive - Ubicación en Tiempo Real</title>
+    <title>Gran Sorteo Oficial | Din don</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Leaflet CSS & JS -->
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
+    <!-- Canvas Confetti para celebración -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
-    <!-- Google Fonts: Inter -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    animation: {
+                        'float': 'float 6s ease-in-out infinite',
+                        'pulse-slow': 'pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'bounce-in': 'bounceIn 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards',
+                    },
+                    keyframes: {
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0px) rotate(0deg)' },
+                            '50%': { transform: 'translateY(-10px) rotate(1deg)' },
+                        },
+                        bounceIn: {
+                            '0%': { opacity: '0', transform: 'scale(0.85) translateY(20px)' },
+                            '100%': { opacity: '1', transform: 'scale(1) translateY(0)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
     <style>
+        /* Estilos personalizados complementarios */
         body {
-            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(79, 70, 229, 0.10) 0px, transparent 50%),
+                radial-gradient(at 100% 0%, rgba(16, 185, 129, 0.10) 0px, transparent 50%),
+                radial-gradient(at 50% 100%, rgba(99, 102, 241, 0.08) 0px, transparent 50%);
+            min-height: 100vh;
         }
-        /* Ajuste para que el mapa ocupe el espacio correcto sin desbordar */
-        #map {
-            height: 100%;
-            width: 100%;
-            z-index: 1;
+        .glass-card {
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
         }
-        /* Animación de pulso para el marcador en vivo */
-        .pulse-marker {
-            display: block;
-            width: 22px;
-            height: 22px;
-            border-radius: 50%;
-            background: #2563eb;
-            border: 3px solid #ffffff;
-            box-shadow: 0 0 0 rgba(37, 99, 235, 0.4);
-            animation: pulse 2s infinite;
-        }
-        .pulse-marker-receiver {
-            display: block;
-            width: 20px;
-            height: 20px;
-            border-radius: 50%;
-            background: #10b981;
-            border: 3px solid #ffffff;
-            box-shadow: 0 0 0 rgba(16, 185, 129, 0.4);
-            animation: pulse-green 2s infinite;
-        }
-        @keyframes pulse {
-            0% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.7); }
-            70% { box-shadow: 0 0 0 18px rgba(37, 99, 235, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
-        }
-        @keyframes pulse-green {
-            0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
-            70% { box-shadow: 0 0 0 15px rgba(16, 185, 129, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
-        }
-        /* Ocultar barra de desplazamiento en contenedores limpios */
-        .no-scrollbar::-webkit-scrollbar {
-            display: none;
-        }
-        .no-scrollbar {
-            -ms-overflow-style: none;
-            scrollbar-width: none;
+        input::-webkit-outer-spin-button,
+        input::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
         }
     </style>
 </head>
-<body class="bg-slate-50 text-slate-800 h-screen flex flex-col overflow-hidden">
+<body class="text-slate-800 antialiased selection:bg-indigo-600 selection:text-white flex flex-col justify-between">
 
-    <!-- Barra Superior -->
-    <header class="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between shadow-sm z-20 shrink-0">
-        <div class="flex items-center gap-2.5">
-            <div class="bg-blue-600 text-white p-2 rounded-xl shadow-sm">
-                <i data-lucide="navigation" class="w-5 h-5"></i>
-            </div>
-            <div>
-                <h1 class="font-bold text-lg leading-tight text-slate-900">RadarLive</h1>
-                <p class="text-xs text-slate-500 hidden sm:block">Ubicación GPS en tiempo real</p>
-            </div>
-        </div>
-
-        <!-- Selector de Modo / Estado de Conexión -->
-        <div class="flex items-center gap-2 sm:gap-3">
-            <!-- Indicador de estado -->
-            <div id="status-badge" class="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200 transition-colors">
-                <span id="status-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
-                <span id="status-text">Inactivo</span>
+    <!-- Barra Superior / Header -->
+    <header class="sticky top-0 z-30 glass-card border-b border-slate-200/80 shadow-sm">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-600 flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
+                    <i data-lucide="bell-ring" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <span class="font-display font-extrabold text-xl tracking-tight text-slate-900">Din don</span>
+                    <span class="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 ml-1">Sorteos</span>
+                </div>
             </div>
 
-            <!-- Botón para cambiar entre modo Emisor y Receptor -->
-            <button id="toggle-mode-btn" class="text-xs font-medium px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition flex items-center gap-1.5">
-                <i data-lucide="repeat" class="w-3.5 h-3.5"></i>
-                <span id="toggle-mode-text">Ver una sala</span>
-            </button>
+            <!-- Control discreto de modo de prueba para demostración -->
+            <div class="flex items-center gap-2">
+                <div class="hidden sm:flex items-center gap-1.5 text-xs font-medium text-slate-500 bg-slate-100 px-3 py-1.5 rounded-full border border-slate-200">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    Sorteo Activo
+            <!-- Indicador de estado del sorteo -->
+            <div class="flex items-center gap-2">
+                <div class="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-full border border-emerald-200">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    Sorteo Activo
+                </div>
+            </div>
         </div>
     </header>
 
-    <!-- Notificación / Toast flotante -->
-    <div id="toast-container" class="fixed top-16 left-1/2 transform -translate-x-1/2 z-50 pointer-events-none transition-all duration-300 opacity-0 translate-y-[-10px]">
-        <div id="toast-box" class="bg-slate-900 text-white px-4 py-2.5 rounded-2xl shadow-lg text-sm font-medium flex items-center gap-2">
-            <i id="toast-icon" data-lucide="info" class="w-4 h-4 text-blue-400"></i>
-            <span id="toast-message">Mensaje</span>
+    <!-- Contenido Principal -->
+    <main class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 w-full">
+        
+        <!-- Grid Principal: Izquierda (Formulario) / Derecha (Información y Grupo WhatsApp Din don) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
+            
+            <!-- Columna Formulario de Registro -->
+            <div class="lg:col-span-7 order-2 lg:order-1 flex">
+                <div class="glass-card rounded-3xl p-6 sm:p-8 lg:p-10 shadow-xl shadow-slate-200/60 border border-white w-full flex flex-col justify-between">
+                    <div>
+                        <div class="mb-6">
+                            <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full mb-3">
+                                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Participación Instantánea
+                            </span>
+                            <h1 class="font-display text-2xl sm:text-3xl lg:text-4xl font-extrabold text-slate-900 tracking-tight leading-tight">
+                                Registra tu compra y participa por premios en <span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-violet-600">Din don</span>
+                            </h1>
+                            <p class="text-slate-600 mt-2 text-sm sm:text-base">
+                                Ingresa tu nombre y el código numérico de al menos 10 dígitos de tu compra para descubrir al instante si eres ganador.
+                            </p>
+                        </div>
+
+                        <!-- Alerta de Errores Generales / Duplicados -->
+                        <div id="formAlert" class="hidden mb-5 p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-sm flex items-start gap-3 transition-all">
+                            <i data-lucide="alert-circle" class="w-5 h-5 text-red-500 shrink-0 mt-0.5"></i>
+                            <div id="formAlertText" class="font-medium"></div>
+                        </div>
+
+                        <!-- Formulario -->
+                        <form id="registrationForm" novalidate class="space-y-5">
+                            <!-- Campo: Nombre Completo -->
+                            <div>
+                                <label for="fullName" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                                    Nombre completo del participante
+                                </label>
+                                <div class="relative">
+                                    <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                                        <i data-lucide="user" class="w-5 h-5"></i>
+                                    </div>
+                                    <input 
+                                        type="text" 
+                                        id="fullName" 
+                                        name="fullName"
+                                        placeholder="Ej. María Fernanda González"
+                                        autocomplete="name"
+                                        class="w-full pl-11 pr-4 py-3.5 bg-slate-50/70 border border-slate-200 rounded-2xl text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all text-base"
+                                    >
+                                </div>
+                                <p id="nameError" class="hidden mt-1.5 text-xs font-medium text-red-600 flex items-center gap-1">
+                                    <i data-lucide="x-circle" class="w-3.5 h-3.5"></i> Por favor ingresa tu nombre completo (mínimo 3 caracteres).
+                                </p>
+                            </div>
+
+                            <!-- Campo: Código de Compra (Mínimo 10 dígitos) -->
+                            <div>
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <label for="purchaseCode" class="block text-sm font-semibold text-slate-700">
+                                        Código de compra (mín. 10 dígitos)
+                                    </label>
+                                    <!-- Contador en tiempo real -->
+                                    <span id="digitCounter" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 transition-colors">
+                                        0 / 10 dígitos
+                                    </span>
+                                </div>
+                                
+                                <div class="relative">
+                                    <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                                        <i data-lucide="hash" class="w-5 h-5"></i>
+                                    </div>
+                                    <input 
+                                        type="text" 
+                                        id="purchaseCode" 
+                                        name="purchaseCode"
+                                        inputmode="numeric"
+                                        placeholder="Ingresa solo números (ej. 9876543210)"
+                                        maxlength="20"
+                                        class="w-full pl-11 pr-10 py-3.5 bg-slate-50/70 border border-slate-200 rounded-2xl text-slate-900 font-mono tracking-wider placeholder-slate-400 placeholder:font-sans placeholder:tracking-normal focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all text-base"
+                                    >
+                                    <div id="codeStatusIcon" class="absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none">
+                                        <!-- Ícono dinámico de estado -->
+                                    </div>
+                                </div>
+
+                                <!-- Barra de progreso visual de dígitos -->
+                                <div class="w-full h-1.5 bg-slate-100 rounded-full mt-2 overflow-hidden">
+                                    <div id="digitProgressBar" class="h-full bg-slate-300 transition-all duration-300 rounded-full" style="width: 0%"></div>
+                                </div>
+
+                                <!-- Mensaje de error claro en tiempo real -->
+                                <p id="codeError" class="hidden mt-2 text-xs font-medium text-red-600 flex items-center gap-1">
+                                    <i data-lucide="alert-triangle" class="w-3.5 h-3.5 shrink-0"></i>
+                                    <span id="codeErrorText">El código debe contener al menos 10 dígitos numéricos.</span>
+                                </p>
+                            </div>
+
+                            <!-- Botón Principal -->
+                            <div class="pt-2">
+                                <button 
+                                    type="submit" 
+                                    id="submitBtn"
+                                    class="w-full py-4 px-6 rounded-2xl font-display font-bold text-base sm:text-lg text-white bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 bg-[length:200%_auto] hover:bg-right shadow-lg shadow-indigo-500/30 hover:shadow-indigo-500/40 active:scale-[0.99] transition-all duration-300 flex items-center justify-center gap-2.5 cursor-pointer"
+                                >
+                                    <i data-lucide="gift" class="w-5 h-5"></i>
+                                    <span>Registrar Compra y Participar</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <p class="text-center text-xs text-slate-400 flex items-center justify-center gap-1.5 pt-5 mt-5 border-t border-slate-100">
+                        <i data-lucide="shield-check" class="w-4 h-4 text-emerald-500"></i>
+                        Cada código es válido para una única participación oficial en Din don.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Columna Comunidad e Información Oficial de Din don (WhatsApp) -->
+            <div class="lg:col-span-5 order-1 lg:order-2 flex">
+                <div class="relative rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 p-6 sm:p-8 text-white shadow-2xl overflow-hidden border border-indigo-500/20 w-full flex flex-col justify-between">
+                    <!-- Efectos de brillo sutiles -->
+                    <div class="absolute -top-24 -right-24 w-60 h-60 bg-emerald-500/20 rounded-full blur-3xl pointer-events-none"></div>
+                    <div class="absolute -bottom-24 -left-24 w-60 h-60 bg-indigo-500/25 rounded-full blur-3xl pointer-events-none"></div>
+
+                    <div class="relative z-10 flex flex-col items-center text-center my-auto">
+                        <span class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-indigo-500/20 text-indigo-200 border border-indigo-400/30 mb-5">
+                            <i data-lucide="message-circle" class="w-3.5 h-3.5 text-emerald-400"></i> Comunidad Oficial
+                        </span>
+
+                        <!-- Ícono ilustrativo limpio de regalo y comunidad -->
+                        <div class="w-24 h-24 rounded-3xl bg-gradient-to-tr from-indigo-600 to-violet-600 p-0.5 shadow-xl shadow-indigo-500/30 mb-6 animate-float">
+                            <div class="w-full h-full bg-slate-900/90 rounded-[22px] flex items-center justify-center relative">
+                                <i data-lucide="gift" class="w-11 h-11 text-indigo-300"></i>
+                                <span class="absolute -bottom-2 -right-2 w-8 h-8 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-md border-2 border-slate-900">
+                                    <i data-lucide="check" class="w-4 h-4"></i>
+                                </span>
+                            </div>
+                        </div>
+
+                        <h2 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
+                            Sorteos y Premios <span class="text-indigo-400">Din don</span>
+                        </h2>
+                        
+                        <p class="text-slate-300 text-sm sm:text-base mt-3 leading-relaxed max-w-sm">
+                            ¿Quieres conocer todos los detalles, dinámicas y premios disponibles? Únete a nuestro grupo oficial de WhatsApp para recibir más información y avisos al instante.
+                        </p>
+
+                        <!-- Botón Directo al Grupo de WhatsApp -->
+                        <div class="w-full mt-7">
+                            <a 
+                                href="https://chat.whatsapp.com/HSEvNrfwnrG5zQ4YR1Rgeo?s=cl&p=a&iam=2" 
+                                target="_blank" 
+                                rel="noopener noreferrer"
+                                class="w-full py-4 px-5 rounded-2xl font-display font-bold text-sm sm:text-base text-white bg-emerald-600 hover:bg-emerald-500 shadow-lg shadow-emerald-600/30 hover:shadow-emerald-500/40 active:scale-[0.99] transition-all flex items-center justify-center gap-2.5"
+                            >
+                                <i data-lucide="message-circle" class="w-5 h-5"></i>
+                                <span>Unirme al grupo de WhatsApp</span>
+                                <i data-lucide="external-link" class="w-4 h-4 opacity-80"></i>
+                            </a>
+                            <p class="text-[11px] text-slate-400 mt-2.5">
+                                Regístrate en el chat oficial de Din don para más información
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Pasos sencillos en la parte inferior -->
+                    <div class="relative z-10 grid grid-cols-3 gap-2 w-full pt-5 mt-6 border-t border-white/10 text-center">
+                        <div class="p-2 rounded-xl bg-white/5">
+                            <div class="text-indigo-300 font-bold text-xs">1. Registra</div>
+                            <div class="text-[11px] text-slate-400 mt-0.5">Tu código</div>
+                        </div>
+                        <div class="p-2 rounded-xl bg-white/5">
+                            <div class="text-indigo-300 font-bold text-xs">2. Descubre</div>
+                            <div class="text-[11px] text-slate-400 mt-0.5">Al instante</div>
+                        </div>
+                        <div class="p-2 rounded-xl bg-white/5">
+                            <div class="text-emerald-400 font-bold text-xs">3. Comparte</div>
+                            <div class="text-[11px] text-slate-400 mt-0.5">En el grupo</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sección de Historial de Participaciones -->
+        <section class="mt-12 sm:mt-16">
+            <div class="glass-card rounded-3xl p-6 sm:p-8 shadow-lg shadow-slate-200/50 border border-white">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+                    <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                        <a 
+                            href="https://chat.whatsapp.com/HSEvNrfwnrG5zQ4YR1Rgeo?s=cl&p=a&iam=2" 
+                            target="_blank" 
+                            rel="noopener noreferrer"
+                            class="text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3.5 py-2 rounded-xl transition-colors flex items-center gap-1.5"
+                        >
+                            <i data-lucide="message-circle" class="w-3.5 h-3.5"></i> Grupo WhatsApp
+                        </a>
+                        <button 
+                            type="button"
+                            id="exportHtmlBtn" 
+                            title="Descargar copia de este archivo HTML con todos los códigos guardados"
+                            class="hidden text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-3.5 py-2 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
+                        >
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i> Guardar copia HTML
+                        </button>
+                        <button 
+                            type="button"
+                            id="clearHistoryBtn" 
+                            class="hidden text-xs font-semibold text-slate-500 hover:text-red-600 bg-slate-100 hover:bg-red-50 px-3.5 py-2 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
+                        >
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Limpiar historial
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Estado vacío -->
+                <div id="emptyHistoryState" class="text-center py-10 px-4 border-2 border-dashed border-slate-200 rounded-2xl">
+                    <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                        <i data-lucide="ticket" class="w-6 h-6"></i>
+                    </div>
+                    <p class="text-slate-600 font-medium text-sm">Aún no has registrado ninguna compra.</p>
+                    <p class="text-slate-400 text-xs mt-1">Completa el formulario superior para participar en el sorteo de Din don.</p>
+                </div>
+
+                <!-- Tabla Responsiva / Lista de Tarjetas -->
+                <div id="historyTableContainer" class="hidden overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-400">
+                                <th class="pb-3 pr-4">Fecha / Hora</th>
+                                <th class="pb-3 px-4">Participante</th>
+                                <th class="pb-3 px-4">Cód. Compra</th>
+                                <th class="pb-3 px-4">Estado</th>
+                                <th class="pb-3 pl-4 text-right">Código Generado</th>
+                            </tr>
+                        </thead>
+                        <tbody id="historyTableBody" class="divide-y divide-slate-100 text-sm">
+                            <!-- Filas inyectadas dinámicamente -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-200/80 bg-white/60 py-6 mt-12">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+            <p>© 2026 Din don. Todos los derechos reservados.</p>
+            <div class="flex items-center gap-4">
+                <span>Válido con códigos de compra de 10 dígitos o más.</span>
+                <a href="https://chat.whatsapp.com/HSEvNrfwnrG5zQ4YR1Rgeo?s=cl&p=a&iam=2" target="_blank" rel="noopener noreferrer" class="font-semibold text-emerald-600 hover:underline">
+                    Grupo Oficial WhatsApp
+                </a>
+            </div>
+        </div>
+    </footer>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL DE RESULTADO (GANADOR / NO GANADOR)                             -->
+    <!-- ===================================================================== -->
+    <div id="resultModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm transition-opacity overflow-y-auto">
+        <div id="modalCard" class="relative w-full max-w-md rounded-3xl bg-white shadow-2xl overflow-hidden animate-bounce-in my-auto">
+            
+            <!-- Botón Cerrar Superior -->
+            <button id="closeModalBtn" aria-label="Cerrar ventana" class="absolute top-4 right-4 z-20 w-9 h-9 rounded-full bg-black/15 hover:bg-black/25 text-white flex items-center justify-center transition-colors cursor-pointer">
+                <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+
+            <!-- Encabezado Dinámico del Modal -->
+            <div id="modalHeader" class="p-6 sm:p-7 text-center text-white relative overflow-hidden">
+                <div id="modalIconWrapper" class="w-16 h-16 rounded-2xl mx-auto mb-3 flex items-center justify-center shadow-lg">
+                    <!-- Ícono dinámico -->
+                </div>
+                <span id="modalBadge" class="inline-block px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider mb-2">
+                    <!-- Badge dinámico -->
+                </span>
+                <h3 id="modalTitle" class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
+                    <!-- Título dinámico -->
+                </h3>
+            </div>
+
+            <!-- Cuerpo del Modal -->
+            <div class="p-6 sm:p-7 text-center">
+                <p id="modalMessage" class="text-slate-600 text-sm sm:text-base leading-relaxed mb-5">
+                    <!-- Mensaje personalizado con el nombre del usuario -->
+                </p>
+
+                <!-- Caja del Código Generado para Copiar -->
+                <div class="bg-slate-50 border-2 border-dashed border-slate-200 rounded-2xl p-4 mb-5">
+                    <span id="codeBoxLabel" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                        Tu código generado
+                    </span>
+                    <div class="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 shadow-inner">
+                        <code id="generatedFolioText" class="font-mono font-extrabold text-base sm:text-lg tracking-wider text-slate-900 select-all truncate">
+                            DINDON-0000-0000
+                        </code>
+                        <button 
+                            type="button" 
+                            id="modalCopyBtn"
+                            class="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 active:scale-95 transition-all cursor-pointer shadow-sm"
+                        >
+                            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                            <span id="modalCopyBtnText">Copiar código</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Instrucción y Enlace al Grupo de WhatsApp -->
+                <div id="whatsappActionBox" class="rounded-2xl p-4 mb-5 text-left border">
+                    <p id="whatsappInstructionText" class="text-xs sm:text-sm font-medium mb-3 leading-snug">
+                        <!-- Instrucción dinámica para compartir el código o unirse -->
+                    </p>
+                    <a 
+                        href="https://chat.whatsapp.com/HSEvNrfwnrG5zQ4YR1Rgeo?s=cl&p=a&iam=2" 
+                        target="_blank" 
+                        rel="noopener noreferrer"
+                        class="w-full py-3 px-4 rounded-xl font-display font-bold text-sm text-white bg-emerald-600 hover:bg-emerald-500 shadow-md shadow-emerald-600/20 active:scale-[0.99] transition-all flex items-center justify-center gap-2"
+                    >
+                        <i data-lucide="message-circle" class="w-4 h-4"></i>
+                        <span id="whatsappBtnLabel">Ir al grupo de WhatsApp de Din don</span>
+                        <i data-lucide="external-link" class="w-3.5 h-3.5 opacity-85"></i>
+                    </a>
+                </div>
+
+                <!-- Botón Secundario de Acción -->
+                <button 
+                    type="button" 
+                    id="modalContinueBtn"
+                    class="w-full py-3 px-5 rounded-2xl font-bold text-sm text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"
+                >
+                    Registrar otra compra
+                </button>
+            </div>
         </div>
     </div>
 
-    <!-- Contenedor Principal: Mapa + Panel Lateral/Inferior -->
-    <main class="flex-1 flex flex-col lg:flex-row relative overflow-hidden">
-        
-        <!-- Área del Mapa -->
-        <div class="relative flex-1 h-[55vh] lg:h-full w-full bg-slate-200">
-            <div id="map"></div>
-
-            <!-- Botones flotantes sobre el mapa -->
-            <div class="absolute bottom-4 right-4 z-10 flex flex-col gap-2">
-                <button id="btn-center-map" title="Centrar en ubicación" class="bg-white hover:bg-slate-50 text-slate-700 p-3 rounded-2xl shadow-md border border-slate-200 transition active:scale-95">
-                    <i data-lucide="crosshair" class="w-5 h-5"></i>
-                </button>
-            </div>
-
-            <!-- Banner de Error de Permisos GPS -->
-            <div id="gps-error-banner" class="hidden absolute top-4 left-4 right-4 z-10 bg-red-50 border border-red-200 text-red-800 p-4 rounded-2xl shadow-md flex items-start gap-3">
-                <i data-lucide="alert-triangle" class="w-5 h-5 text-red-600 shrink-0 mt-0.5"></i>
-                <div class="flex-1 text-sm">
-                    <p class="font-semibold" id="gps-error-title">Permiso de ubicación denegado</p>
-                    <p class="text-xs text-red-700 mt-0.5" id="gps-error-desc">Activa el GPS y permite el acceso a la ubicación en tu navegador para continuar.</p>
-                </div>
-                <button id="btn-retry-gps" class="text-xs font-semibold bg-red-600 text-white px-3 py-1.5 rounded-xl hover:bg-red-700 transition shrink-0">
-                    Reintentar
-                </button>
-            </div>
-        </div>
-
-        <!-- Panel de Control (Inferior en móvil, Lateral en escritorio) -->
-        <aside class="w-full lg:w-[400px] xl:w-[440px] bg-white border-t lg:border-t-0 lg:border-l border-slate-200 flex flex-col h-[45vh] lg:h-full z-10 shadow-xl lg:shadow-none">
-            <div class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-5 no-scrollbar">
-
-                <!-- ========================================== -->
-                <!-- VISTA 1: MODO EMISOR (COMPARTIR UBICACIÓN) -->
-                <!-- ========================================== -->
-                <div id="sender-panel" class="space-y-4">
-                    
-                    <!-- Control Principal de Transmisión -->
-                    <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-4">
-                        <div class="flex items-center justify-between mb-3">
-                            <div>
-                                <h2 class="font-semibold text-slate-900 text-base">Tu Ubicación en Vivo</h2>
-                                <p class="text-xs text-slate-500">Comparte tu posición exacta al instante</p>
-                            </div>
-                            <span id="live-pill" class="hidden items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-700">
-                                <span class="w-2 h-2 rounded-full bg-red-600 animate-ping"></span>
-                                EN VIVO
-                            </span>
-                        </div>
-
-                        <button id="btn-toggle-broadcast" class="w-full py-3 px-4 rounded-xl font-semibold text-sm text-white bg-blue-600 hover:bg-blue-700 shadow-sm transition flex items-center justify-center gap-2 active:scale-[0.99]">
-                            <i data-lucide="radio" class="w-4 h-4"></i>
-                            <span id="btn-broadcast-text">Iniciar Transmisión en Vivo</span>
-                        </button>
-                    </div>
-
-                    <!-- Tarjeta de Compartir Enlace y Código (Visible al transmitir o generar sala) -->
-                    <div id="share-card" class="bg-blue-50/60 border border-blue-200 rounded-2xl p-4 space-y-3 transition-all">
-                        <div class="flex items-center justify-between">
-                            <span class="text-xs font-semibold uppercase tracking-wider text-blue-800">Sala Activa</span>
-                            <span id="room-code-display" class="font-mono text-sm font-bold bg-white px-2.5 py-0.5 rounded-lg border border-blue-200 text-blue-700">------</span>
-                        </div>
-
-                        <p class="text-xs text-slate-600">Envía este enlace para que otra persona vea tu movimiento en el mapa:</p>
-
-                        <!-- Input con enlace -->
-                        <div class="flex items-center gap-2">
-                            <input id="share-url-input" type="text" readonly value="Inicia transmisión para generar enlace..." class="w-full text-xs bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-slate-600 focus:outline-none select-all">
-                            <button id="btn-copy-link" title="Copiar enlace" class="bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 p-2.5 rounded-xl transition shrink-0 active:scale-95">
-                                <i data-lucide="copy" class="w-4 h-4"></i>
-                            </button>
-                        </div>
-
-                        <!-- Botones Rápidos de Compartir -->
-                        <div class="grid grid-cols-2 gap-2 pt-1">
-                            <button id="btn-whatsapp" class="flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#20bd5a] text-white text-xs font-semibold py-2.5 px-3 rounded-xl transition shadow-sm">
-                                <i data-lucide="message-circle" class="w-4 h-4"></i>
-                                WhatsApp
-                            </button>
-                            <button id="btn-native-share" class="flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold py-2.5 px-3 rounded-xl transition shadow-sm">
-                                <i data-lucide="share-2" class="w-4 h-4"></i>
-                                Compartir
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Detalles de Telemetría GPS -->
-                    <div class="border border-slate-200 rounded-2xl p-4 space-y-3">
-                        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Datos GPS Actuales</h3>
-                        
-                        <div class="flex items-start gap-2.5">
-                            <i data-lucide="map-pin" class="w-4 h-4 text-blue-600 shrink-0 mt-0.5"></i>
-                            <div class="flex-1">
-                                <p class="text-xs text-slate-400">Dirección aproximada</p>
-                                <p id="sender-address" class="text-sm font-medium text-slate-800 leading-snug">Obteniendo ubicación...</p>
-                            </div>
-                        </div>
-
-                        <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
-                            <div>
-                                <p class="text-xs text-slate-400">Coordenadas</p>
-                                <p id="sender-coords" class="text-xs font-mono font-medium text-slate-700 mt-0.5">-- , --</p>
-                            </div>
-                            <div>
-                                <p class="text-xs text-slate-400">Precisión GPS</p>
-                                <p id="sender-accuracy" class="text-xs font-medium text-slate-700 mt-0.5">-- metros</p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- ========================================== -->
-                <!-- VISTA 2: MODO RECEPTOR (VER A OTRA PERSONA)-->
-                <!-- ========================================== -->
-                <div id="receiver-panel" class="hidden space-y-4">
-                    
-                    <!-- Buscador de Sala (si entra sin enlace directo) -->
-                    <div id="join-room-box" class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
-                        <h2 class="font-semibold text-slate-900 text-sm">Conectar a una ubicación</h2>
-                        <div class="flex gap-2">
-                            <input id="input-room-code" type="text" placeholder="Código de sala (ej. A7X9K2)" class="w-full text-sm uppercase font-mono bg-white border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:border-blue-500">
-                            <button id="btn-join-room" class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 py-2 rounded-xl transition shrink-0">
-                                Ver
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Tarjeta de Estado de la Persona Rastreada -->
-                    <div id="target-info-card" class="hidden border border-slate-200 rounded-2xl p-4 space-y-4">
-                        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                            <div class="flex items-center gap-2.5">
-                                <div class="w-10 h-10 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold">
-                                    <i data-lucide="user" class="w-5 h-5"></i>
-                                </div>
-                                <div>
-                                    <div class="flex items-center gap-2">
-                                        <h3 class="font-semibold text-slate-900 text-sm">Ubicación Compartida</h3>
-                                        <span id="target-live-badge" class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-700">EN VIVO</span>
-                                    </div>
-                                    <p class="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
-                                        <i data-lucide="clock" class="w-3 h-3"></i>
-                                        Actualizado: <span id="target-last-update" class="font-medium text-slate-700">--:--:--</span>
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Dirección del objetivo -->
-                        <div class="flex items-start gap-2.5">
-                            <i data-lucide="navigation-2" class="w-4 h-4 text-blue-600 shrink-0 mt-0.5"></i>
-                            <div>
-                                <p class="text-xs text-slate-400">Ubicación actual</p>
-                                <p id="target-address" class="text-sm font-medium text-slate-800 leading-snug">Cargando dirección...</p>
-                                <p id="target-coords" class="text-xs font-mono text-slate-500 mt-1">-- , --</p>
-                            </div>
-                        </div>
-
-                        <!-- Distancia entre ambos -->
-                        <div class="bg-slate-50 rounded-xl p-3 border border-slate-200/70 flex items-center justify-between">
-                            <div>
-                                <p class="text-xs text-slate-500">Distancia hasta esa persona</p>
-                                <p id="distance-value" class="text-base font-bold text-slate-900 mt-0.5">Activa tu GPS para calcular</p>
-                            </div>
-                            <button id="btn-enable-my-gps" class="text-xs font-semibold bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 px-3 py-2 rounded-xl shadow-sm transition">
-                                Mi GPS
-                            </button>
-                        </div>
-
-                        <!-- Botón de Indicaciones en Google Maps -->
-                        <a id="btn-google-maps" href="#" target="_blank" rel="noopener noreferrer" class="w-full py-3 px-4 rounded-xl font-semibold text-sm text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition flex items-center justify-center gap-2">
-                            <i data-lucide="map" class="w-4 h-4"></i>
-                            Cómo llegar (Google Maps)
-                        </a>
-                    </div>
-                </div>
-
-            </div>
-        </aside>
-    </main>
-
-    <!-- Firebase SDKs y Lógica Principal -->
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, setDoc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
-        // Inicializar iconos Lucide
-        lucide.createIcons();
-
-        // ==========================================
-        // 1. CONFIGURACIÓN DE FIREBASE Y ESTADO
-        // ==========================================
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'radar-live-default';
-        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
-
-        let app, auth, db, currentUser = null;
-        let isFirebaseReady = false;
-
-        // Estado de la aplicación
-        const state = {
-            mode: 'sender', // 'sender' | 'receiver'
-            isBroadcasting: false,
-            roomId: null,
-            watchId: null,
-            myPosition: null, // { lat, lng, accuracy, address }
-            targetPosition: null, // { lat, lng, accuracy, address, updatedAt, active }
-            unsubscribeRoom: null,
-            lastGeocodeTime: 0,
-            lastGeocodedCoords: null
-        };
-
-        // Elementos DOM frecuentes
-        const els = {
-            statusBadge: document.getElementById('status-badge'),
-            statusDot: document.getElementById('status-dot'),
-            statusText: document.getElementById('status-text'),
-            toggleModeBtn: document.getElementById('toggle-mode-btn'),
-            toggleModeText: document.getElementById('toggle-mode-text'),
-            senderPanel: document.getElementById('sender-panel'),
-            receiverPanel: document.getElementById('receiver-panel'),
-            btnToggleBroadcast: document.getElementById('btn-toggle-broadcast'),
-            btnBroadcastText: document.getElementById('btn-broadcast-text'),
-            livePill: document.getElementById('live-pill'),
-            roomCodeDisplay: document.getElementById('room-code-display'),
-            shareUrlInput: document.getElementById('share-url-input'),
-            btnCopyLink: document.getElementById('btn-copy-link'),
-            btnWhatsapp: document.getElementById('btn-whatsapp'),
-            btnNativeShare: document.getElementById('btn-native-share'),
-            senderAddress: document.getElementById('sender-address'),
-            senderCoords: document.getElementById('sender-coords'),
-            senderAccuracy: document.getElementById('sender-accuracy'),
-            gpsErrorBanner: document.getElementById('gps-error-banner'),
-            gpsErrorTitle: document.getElementById('gps-error-title'),
-            gpsErrorDesc: document.getElementById('gps-error-desc'),
-            btnRetryGps: document.getElementById('btn-retry-gps'),
-            btnCenterMap: document.getElementById('btn-center-map'),
-            // Receptor
-            inputRoomCode: document.getElementById('input-room-code'),
-            btnJoinRoom: document.getElementById('btn-join-room'),
-            targetInfoCard: document.getElementById('target-info-card'),
-            targetLiveBadge: document.getElementById('target-live-badge'),
-            targetLastUpdate: document.getElementById('target-last-update'),
-            targetAddress: document.getElementById('target-address'),
-            targetCoords: document.getElementById('target-coords'),
-            distanceValue: document.getElementById('distance-value'),
-            btnEnableMyGps: document.getElementById('btn-enable-my-gps'),
-            btnGoogleMaps: document.getElementById('btn-google-maps')
-        };
-
-        // ==========================================
-        // 2. INICIALIZACIÓN DEL MAPA LEAFLET
-        // ==========================================
-        // Coordenadas iniciales por defecto (Ciudad de México)
-        const defaultCenter = [19.4326, -99.1332];
-        const map = L.map('map', { zoomControl: false }).setView(defaultCenter, 13);
-
-        L.control.zoom({ position: 'topright' }).addTo(map);
-
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-            attribution: '&copy; OpenStreetMap'
-        }).addTo(map);
-
-        // Iconos personalizados
-        const senderIcon = L.divIcon({
-            className: 'custom-div-icon',
-            html: `<div class="pulse-marker"></div>`,
-            iconSize: [22, 22],
-            iconAnchor: [11, 11]
-        });
-
-        const receiverIcon = L.divIcon({
-            className: 'custom-div-icon',
-            html: `<div class="pulse-marker-receiver"></div>`,
-            iconSize: [20, 20],
-            iconAnchor: [10, 10]
-        });
-
-        let myMarker = null;
-        let myAccuracyCircle = null;
-        let targetMarker = null;
-        let connectionLine = null;
-
-        // ==========================================
-        // 3. FUNCIONES DE UTILIDAD (TOAST, DISTANCIA, GEOCODING)
-        // ==========================================
-        let toastTimeout;
-        function showToast(message, iconName = 'info') {
-            const container = document.getElementById('toast-container');
-            const msgEl = document.getElementById('toast-message');
-            const iconEl = document.getElementById('toast-icon');
-            
-            msgEl.textContent = message;
-            iconEl.setAttribute('data-lucide', iconName);
+    <!-- ===================================================================== -->
+    <!-- LÓGICA JAVASCRIPT DE LA APLICACIÓN                                    -->
+    <!-- ===================================================================== -->
+    <script id="embedded-records" type="application/json">[]</script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // Inicializar íconos de Lucide
             lucide.createIcons();
 
-            container.classList.remove('opacity-0', 'translate-y-[-10px]');
-            container.classList.add('opacity-100', 'translate-y-0');
+            // Constantes de almacenamiento y probabilidad fija del 20%
+            const STORAGE_KEY = 'dindon_promo_history_v1';
+            const WIN_PROBABILITY = 0.20; // Probabilidad estricta del 20% de ganar
 
-            clearTimeout(toastTimeout);
-            toastTimeout = setTimeout(() => {
-                container.classList.remove('opacity-100', 'translate-y-0');
-                container.classList.add('opacity-0', 'translate-y-[-10px]');
-            }, 3000);
-        }
+            // Referencias al DOM
+            const form = document.getElementById('registrationForm');
+            const fullNameInput = document.getElementById('fullName');
+            const purchaseCodeInput = document.getElementById('purchaseCode');
+            const digitCounter = document.getElementById('digitCounter');
+            const digitProgressBar = document.getElementById('digitProgressBar');
+            const codeStatusIcon = document.getElementById('codeStatusIcon');
+            const nameError = document.getElementById('nameError');
+            const codeError = document.getElementById('codeError');
+            const codeErrorText = document.getElementById('codeErrorText');
+            const formAlert = document.getElementById('formAlert');
+            const formAlertText = document.getElementById('formAlertText');
 
-        // Generar código corto de sala (6 caracteres)
-        function generateRoomCode() {
-            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-            let code = '';
-            for (let i = 0; i < 6; i++) {
-                code += chars.charAt(Math.floor(Math.random() * chars.length));
-            }
-            return code;
-        }
+            // Modal DOM
+            const resultModal = document.getElementById('resultModal');
+            const modalHeader = document.getElementById('modalHeader');
+            const modalIconWrapper = document.getElementById('modalIconWrapper');
+            const modalBadge = document.getElementById('modalBadge');
+            const modalTitle = document.getElementById('modalTitle');
+            const modalMessage = document.getElementById('modalMessage');
+            const codeBoxLabel = document.getElementById('codeBoxLabel');
+            const generatedFolioText = document.getElementById('generatedFolioText');
+            const modalCopyBtn = document.getElementById('modalCopyBtn');
+            const modalCopyBtnText = document.getElementById('modalCopyBtnText');
+            const whatsappActionBox = document.getElementById('whatsappActionBox');
+            const whatsappInstructionText = document.getElementById('whatsappInstructionText');
+            const whatsappBtnLabel = document.getElementById('whatsappBtnLabel');
+            const closeModalBtn = document.getElementById('closeModalBtn');
+            const modalContinueBtn = document.getElementById('modalContinueBtn');
 
-        // Fórmula de Haversine para distancia entre dos puntos (en metros)
-        function calculateDistance(lat1, lon1, lat2, lon2) {
-            const R = 6371e3; // Radio de la Tierra en metros
-            const φ1 = lat1 * Math.PI / 180;
-            const φ2 = lat2 * Math.PI / 180;
-            const Δφ = (lat2 - lat1) * Math.PI / 180;
-            const Δλ = (lon2 - lon1) * Math.PI / 180;
+            // Historial DOM
+            const emptyHistoryState = document.getElementById('emptyHistoryState');
+            const historyTableContainer = document.getElementById('historyTableContainer');
+            const historyTableBody = document.getElementById('historyTableBody');
+            const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+            const exportHtmlBtn = document.getElementById('exportHtmlBtn');
 
-            const a = Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
-                      Math.cos(φ1) * Math.cos(φ2) *
-                      Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
-            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            // Estado en memoria (combina registros incrustados en HTML y localStorage)
+            let participations = loadParticipations();
 
-            return R * c;
-        }
+            // Renderizar historial inicial
+            renderHistory();
 
-        function formatDistance(meters) {
-            if (meters < 1000) {
-                return `${Math.round(meters)} metros`;
-            }
-            return `${(meters / 1000).toFixed(2)} km`;
-        }
-
-        // Geocodificación inversa usando Nominatim (OpenStreetMap) con limitación de frecuencia
-        async function getApproximateAddress(lat, lng) {
-            const now = Date.now();
-            // Evitar consultas excesivas (mínimo cada 10 segundos o si se movió > 30m)
-            if (state.lastGeocodedCoords && (now - state.lastGeocodeTime < 10000)) {
-                const dist = calculateDistance(lat, lng, state.lastGeocodedCoords.lat, state.lastGeocodedCoords.lng);
-                if (dist < 30 && state.myPosition?.address) {
-                    return state.myPosition.address;
+            // -----------------------------------------------------------------
+            // 1. VALIDACIÓN EN TIEMPO REAL DEL CÓDIGO DE COMPRA
+            // -----------------------------------------------------------------
+            purchaseCodeInput.addEventListener('input', (e) => {
+                // Filtrar automáticamente para permitir solo números
+                const cleaned = e.target.value.replace(/\D/g, '');
+                if (e.target.value !== cleaned) {
+                    e.target.value = cleaned;
                 }
-            }
+                validateCodeField(cleaned, true);
+                hideGeneralAlert();
+            });
 
-            try {
-                state.lastGeocodeTime = now;
-                state.lastGeocodedCoords = { lat, lng };
-                const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=es`);
-                if (!res.ok) throw new Error('Error en geocodificación');
-                const data = await res.json();
-                
-                if (data && data.address) {
-                    const addr = data.address;
-                    const road = addr.road || addr.pedestrian || addr.suburb || '';
-                    const house = addr.house_number ? ` #${addr.house_number}` : '';
-                    const area = addr.neighbourhood || addr.suburb || addr.city_district || '';
-                    const city = addr.city || addr.town || addr.village || addr.state || '';
-                    
-                    const parts = [`${road}${house}`, area, city].filter(Boolean);
-                    return parts.length > 0 ? parts.join(', ') : data.display_name;
+            fullNameInput.addEventListener('input', () => {
+                if (fullNameInput.value.trim().length >= 3) {
+                    nameError.classList.add('hidden');
+                    fullNameInput.classList.remove('border-red-400', 'focus:ring-red-500');
                 }
-                return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-            } catch (error) {
-                return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-            }
-        }
+                hideGeneralAlert();
+            });
 
-        // ==========================================
-        // 4. INICIALIZACIÓN DE FIREBASE AUTH
-        // ==========================================
-        async function initFirebase() {
-            if (!firebaseConfig) {
-                console.warn("Configuración de Firebase no detectada.");
-                return;
-            }
-            try {
-                app = initializeApp(firebaseConfig);
-                auth = getAuth(app);
-                db = getFirestore(app);
+            function validateCodeField(value, isTyping = false) {
+                const trimmed = value.trim();
+                const onlyDigits = /^\d+$/.test(trimmed);
+                const digitCount = (trimmed.match(/\d/g) || []).length;
 
-                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
-                    currentUser = cred.user;
-                } else {
-                    const cred = await signInAnonymously(auth);
-                    currentUser = cred.user;
-                }
-                isFirebaseReady = true;
-                
-                // Revisar si hay parámetro ?sala= en la URL al cargar
-                checkUrlForRoom();
-            } catch (err) {
-                console.error("Error inicializando Firebase:", err);
-                showToast("Error de conexión con el servidor", "wifi-off");
-            }
-        }
+                // Actualizar contador visual
+                digitCounter.textContent = `${digitCount} / 10 dígitos`;
 
-        // ==========================================
-        // 5. GEOLOCALIZACIÓN DEL NAVEGADOR
-        // ==========================================
-        function startGpsTracking(isForReceiverSelf = false) {
-            if (!('geolocation' in navigator)) {
-                showGpsError("Navegador no compatible", "Tu navegador no soporta la API de Geolocalización.");
-                return;
-            }
+                // Actualizar barra de progreso
+                const percentage = Math.min((digitCount / 10) * 100, 100);
+                digitProgressBar.style.width = `${percentage}%`;
 
-            els.gpsErrorBanner.classList.add('hidden');
-
-            if (state.watchId !== null) {
-                navigator.geolocation.clearWatch(state.watchId);
-            }
-
-            state.watchId = navigator.geolocation.watchPosition(
-                async (position) => {
-                    els.gpsErrorBanner.classList.add('hidden');
-                    const { latitude, longitude, accuracy } = position.coords;
-
-                    // Obtener dirección aproximada
-                    const address = await getApproximateAddress(latitude, longitude);
-
-                    state.myPosition = {
-                        lat: latitude,
-                        lng: longitude,
-                        accuracy: Math.round(accuracy),
-                        address
-                    };
-
-                    updateMyMapMarker(isForReceiverSelf);
-
-                    if (state.mode === 'sender') {
-                        updateSenderUI();
-                        if (state.isBroadcasting) {
-                            syncLocationToFirestore();
-                        }
-                    } else if (state.mode === 'receiver') {
-                        updateDistanceBetweenPoints();
+                // Caso 1: Campo vacío
+                if (trimmed.length === 0) {
+                    digitCounter.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 transition-colors';
+                    digitProgressBar.className = 'h-full bg-slate-300 transition-all duration-300 rounded-full';
+                    codeStatusIcon.innerHTML = '';
+                    if (!isTyping) {
+                        showCodeError('Por favor ingresa tu código de compra.');
+                    } else {
+                        codeError.classList.add('hidden');
                     }
-                },
-                (error) => {
-                    handleGpsError(error);
-                },
-                {
-                    enableHighAccuracy: true,
-                    timeout: 15000,
-                    maximumAge: 0
-                }
-            );
-        }
-
-        function handleGpsError(error) {
-            let title = "Error de ubicación";
-            let desc = "No se pudo obtener tu posición GPS.";
-
-            switch (error.code) {
-                case error.PERMISSION_DENIED:
-                    title = "Permiso de ubicación denegado";
-                    desc = "Haz clic en el icono de candado/ubicación en la barra de direcciones para permitir el acceso.";
-                    break;
-                case error.POSITION_UNAVAILABLE:
-                    title = "Señal GPS no disponible";
-                    desc = "Asegúrate de tener el GPS activado en tu dispositivo.";
-                    break;
-                case error.TIMEOUT:
-                    title = "Tiempo de espera agotado";
-                    desc = "Tardó demasiado en obtener la ubicación. Reintentando...";
-                    break;
-            }
-            showGpsError(title, desc);
-        }
-
-        function showGpsError(title, desc) {
-            els.gpsErrorTitle.textContent = title;
-            els.gpsErrorDesc.textContent = desc;
-            els.gpsErrorBanner.classList.remove('hidden');
-        }
-
-        function updateMyMapMarker(isReceiver = false) {
-            if (!state.myPosition) return;
-            const { lat, lng, accuracy } = state.myPosition;
-            const iconToUse = isReceiver ? receiverIcon : senderIcon;
-
-            if (!myMarker) {
-                myMarker = L.marker([lat, lng], { icon: iconToUse }).addTo(map);
-                myMarker.bindPopup(isReceiver ? "Tu ubicación actual" : "Estás transmitiendo desde aquí");
-                
-                myAccuracyCircle = L.circle([lat, lng], {
-                    radius: accuracy,
-                    color: isReceiver ? '#10b981' : '#2563eb',
-                    fillColor: isReceiver ? '#10b981' : '#2563eb',
-                    fillOpacity: 0.1,
-                    weight: 1
-                }).addTo(map);
-
-                if (!isReceiver) {
-                    map.setView([lat, lng], 16);
-                }
-            } else {
-                myMarker.setLatLng([lat, lng]);
-                myAccuracyCircle.setLatLng([lat, lng]);
-                myAccuracyCircle.setRadius(accuracy);
-            }
-        }
-
-        function updateSenderUI() {
-            if (!state.myPosition) return;
-            const { lat, lng, accuracy, address } = state.myPosition;
-            els.senderAddress.textContent = address;
-            els.senderCoords.textContent = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-            els.senderAccuracy.textContent = `± ${accuracy} metros`;
-        }
-
-        // ==========================================
-        // 6. TRANSMISIÓN EN VIVO (MODO EMISOR)
-        // ==========================================
-        function toggleBroadcast() {
-            if (!state.isBroadcasting) {
-                // Iniciar transmisión
-                if (!state.roomId) {
-                    state.roomId = generateRoomCode();
-                }
-                state.isBroadcasting = true;
-                updateBroadcastUI(true);
-                
-                // Asegurar que el GPS esté activo
-                if (!state.watchId) {
-                    startGpsTracking(false);
-                } else if (state.myPosition) {
-                    syncLocationToFirestore();
-                }
-                
-                showToast("Transmisión en vivo iniciada", "radio");
-            } else {
-                // Detener transmisión
-                state.isBroadcasting = false;
-                updateBroadcastUI(false);
-                markBroadcastStoppedInFirestore();
-                showToast("Transmisión detenida", "square");
-            }
-        }
-
-        function updateBroadcastUI(active) {
-            if (active) {
-                els.btnToggleBroadcast.classList.remove('bg-blue-600', 'hover:bg-blue-700');
-                els.btnToggleBroadcast.classList.add('bg-red-600', 'hover:bg-red-700');
-                els.btnBroadcastText.textContent = "Detener Transmisión";
-                els.livePill.classList.remove('hidden');
-                els.livePill.classList.add('inline-flex');
-
-                // Badge superior
-                els.statusBadge.className = "flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-red-50 text-red-700 border border-red-200";
-                els.statusDot.className = "w-2 h-2 rounded-full bg-red-600 animate-ping";
-                els.statusText.textContent = "Transmitiendo";
-
-                // Generar enlace compartible
-                const url = new URL(window.location.href);
-                url.searchParams.set('sala', state.roomId);
-                els.roomCodeDisplay.textContent = state.roomId;
-                els.shareUrlInput.value = url.toString();
-            } else {
-                els.btnToggleBroadcast.classList.remove('bg-red-600', 'hover:bg-red-700');
-                els.btnToggleBroadcast.classList.add('bg-blue-600', 'hover:bg-blue-700');
-                els.btnBroadcastText.textContent = "Reanudar Transmisión";
-                els.livePill.classList.add('hidden');
-                els.livePill.classList.remove('inline-flex');
-
-                // Badge superior
-                els.statusBadge.className = "flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200";
-                els.statusDot.className = "w-2 h-2 rounded-full bg-amber-500";
-                els.statusText.textContent = "Detenido";
-            }
-        }
-
-        async function syncLocationToFirestore() {
-            if (!isFirebaseReady || !currentUser || !state.roomId || !state.myPosition) return;
-
-            try {
-                // Regla 1: Ruta pública estricta para compartir entre usuarios
-                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'live_locations', state.roomId);
-                await setDoc(roomRef, {
-                    lat: state.myPosition.lat,
-                    lng: state.myPosition.lng,
-                    accuracy: state.myPosition.accuracy,
-                    address: state.myPosition.address,
-                    active: true,
-                    updatedAt: serverTimestamp(),
-                    clientTime: Date.now(),
-                    senderId: currentUser.uid
-                }, { merge: true });
-            } catch (err) {
-                console.error("Error sincronizando ubicación:", err);
-            }
-        }
-
-        async function markBroadcastStoppedInFirestore() {
-            if (!isFirebaseReady || !currentUser || !state.roomId) return;
-            try {
-                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'live_locations', state.roomId);
-                await setDoc(roomRef, {
-                    active: false,
-                    clientTime: Date.now()
-                }, { merge: true });
-            } catch (err) {
-                console.error("Error actualizando estado detenido:", err);
-            }
-        }
-
-        // ==========================================
-        // 7. MODO RECEPTOR (ESCUCHAR SALA EN VIVO)
-        // ==========================================
-        function switchMode(newMode) {
-            state.mode = newMode;
-            
-            if (newMode === 'receiver') {
-                els.senderPanel.classList.add('hidden');
-                els.receiverPanel.classList.remove('hidden');
-                els.toggleModeText.textContent = "Compartir mi GPS";
-                
-                // Detener transmisión propia si estaba activa
-                if (state.isBroadcasting) {
-                    toggleBroadcast();
-                }
-                if (state.watchId) {
-                    navigator.geolocation.clearWatch(state.watchId);
-                    state.watchId = null;
-                }
-                if (myMarker) {
-                    map.removeLayer(myMarker);
-                    myMarker = null;
-                }
-                if (myAccuracyCircle) {
-                    map.removeLayer(myAccuracyCircle);
-                    myAccuracyCircle = null;
+                    return false;
                 }
 
-                els.statusBadge.className = "flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200";
-                els.statusDot.className = "w-2 h-2 rounded-full bg-blue-600";
-                els.statusText.textContent = "Modo Receptor";
-            } else {
-                els.receiverPanel.classList.add('hidden');
-                els.senderPanel.classList.remove('hidden');
-                els.toggleModeText.textContent = "Ver una sala";
-
-                // Limpiar suscripción de receptor
-                if (state.unsubscribeRoom) {
-                    state.unsubscribeRoom();
-                    state.unsubscribeRoom = null;
-                }
-                if (targetMarker) {
-                    map.removeLayer(targetMarker);
-                    targetMarker = null;
-                }
-                if (connectionLine) {
-                    map.removeLayer(connectionLine);
-                    connectionLine = null;
+                // Caso 2: Contiene letras, espacios o símbolos
+                if (!onlyDigits) {
+                    digitCounter.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 transition-colors';
+                    digitProgressBar.className = 'h-full bg-red-500 transition-all duration-300 rounded-full';
+                    codeStatusIcon.innerHTML = `<i data-lucide="alert-circle" class="w-5 h-5 text-red-500"></i>`;
+                    lucide.createIcons();
+                    showCodeError('El código solo debe contener números (sin letras ni espacios).');
+                    return false;
                 }
 
-                // Limpiar parámetro de URL
-                const url = new URL(window.location.href);
-                url.searchParams.delete('sala');
-                window.history.replaceState({}, '', url);
+                // Caso 3: Solo números, pero menos de 10 dígitos
+                if (digitCount < 10) {
+                    digitCounter.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 transition-colors';
+                    digitProgressBar.className = 'h-full bg-indigo-500 transition-all duration-300 rounded-full';
+                    codeStatusIcon.innerHTML = `<span class="text-xs font-bold text-indigo-600">-${10 - digitCount}</span>`;
+                    if (!isTyping) {
+                        showCodeError(`Faltan ${10 - digitCount} dígitos. El mínimo requerido es 10 dígitos.`);
+                    } else {
+                        showCodeError(`Ingresa al menos 10 dígitos numéricos (te faltan ${10 - digitCount}).`);
+                    }
+                    return false;
+                }
 
-                els.statusBadge.className = "flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200";
-                els.statusDot.className = "w-2 h-2 rounded-full bg-slate-400";
-                els.statusText.textContent = "Inactivo";
-
-                startGpsTracking(false);
-            }
-        }
-
-        function subscribeToRoom(roomCode) {
-            const cleanCode = roomCode.trim().toUpperCase();
-            if (!cleanCode) {
-                showToast("Ingresa un código de sala válido", "alert-circle");
-                return;
+                // Caso 4: ¡Válido! (10 o más dígitos numéricos)
+                digitCounter.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 transition-colors';
+                digitProgressBar.className = 'h-full bg-emerald-500 transition-all duration-300 rounded-full';
+                codeStatusIcon.innerHTML = `<i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-500"></i>`;
+                lucide.createIcons();
+                codeError.classList.add('hidden');
+                purchaseCodeInput.classList.remove('border-red-400', 'focus:ring-red-500');
+                return true;
             }
 
-            if (!isFirebaseReady || !currentUser) {
-                showToast("Conectando con el servidor, intenta de nuevo...", "loader");
-                return;
+            function showCodeError(msg) {
+                codeErrorText.textContent = msg;
+                codeError.classList.remove('hidden');
+                purchaseCodeInput.classList.add('border-red-400', 'focus:ring-red-500');
             }
 
-            if (state.unsubscribeRoom) {
-                state.unsubscribeRoom();
+            function showGeneralAlert(msg) {
+                formAlertText.textContent = msg;
+                formAlert.classList.remove('hidden');
             }
 
-            state.roomId = cleanCode;
-            els.inputRoomCode.value = cleanCode;
-            els.targetInfoCard.classList.remove('hidden');
-            els.targetAddress.textContent = "Buscando señal de la sala...";
+            function hideGeneralAlert() {
+                formAlert.classList.add('hidden');
+            }
 
-            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'live_locations', cleanCode);
+            // -----------------------------------------------------------------
+            // 2. ENVÍO DEL FORMULARIO Y LÓGICA DEL SORTEO
+            // -----------------------------------------------------------------
+            form.addEventListener('submit', (e) => {
+                e.preventDefault();
+                hideGeneralAlert();
 
-            state.unsubscribeRoom = onSnapshot(roomRef, (docSnap) => {
-                if (!docSnap.exists()) {
-                    els.targetLiveBadge.textContent = "SIN SEÑAL";
-                    els.targetLiveBadge.className = "px-2 py-0.5 text-[10px] font-bold rounded-full bg-slate-200 text-slate-600";
-                    els.targetAddress.textContent = "Sala no encontrada o aún no inicia transmisión.";
+                const name = fullNameInput.value.trim();
+                const code = purchaseCodeInput.value.trim();
+
+                // Validar nombre
+                let isNameValid = true;
+                if (name.length < 3) {
+                    nameError.classList.remove('hidden');
+                    fullNameInput.classList.add('border-red-400', 'focus:ring-red-500');
+                    isNameValid = false;
+                } else {
+                    nameError.classList.add('hidden');
+                    fullNameInput.classList.remove('border-red-400', 'focus:ring-red-500');
+                }
+
+                // Validar código
+                const isCodeValid = validateCodeField(code, false);
+
+                if (!isNameValid || !isCodeValid) {
                     return;
                 }
 
-                const data = docSnap.data();
-                state.targetPosition = data;
-
-                // Actualizar estado activo/detenido
-                if (data.active) {
-                    els.targetLiveBadge.textContent = "EN VIVO";
-                    els.targetLiveBadge.className = "px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-700";
-                } else {
-                    els.targetLiveBadge.textContent = "DETENIDO";
-                    els.targetLiveBadge.className = "px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-700";
+                // Verificar si el código ya fue registrado anteriormente
+                const alreadyUsed = participations.some(item => item.rawCode === code);
+                if (alreadyUsed) {
+                    showGeneralAlert(`El código de compra "${code}" ya fue registrado anteriormente. Por favor intenta con otro ticket.`);
+                    purchaseCodeInput.focus();
+                    return;
                 }
 
-                // Hora de actualización
-                const timeDate = data.clientTime ? new Date(data.clientTime) : new Date();
-                els.targetLastUpdate.textContent = timeDate.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-
-                // Dirección y coordenadas
-                els.targetAddress.textContent = data.address || `${data.lat.toFixed(5)}, ${data.lng.toFixed(5)}`;
-                els.targetCoords.textContent = `${data.lat.toFixed(5)}, ${data.lng.toFixed(5)} (±${data.accuracy || 10}m)`;
-
-                // Enlace a Google Maps
-                els.btnGoogleMaps.href = `https://www.google.com/maps/dir/?api=1&destination=${data.lat},${data.lng}`;
-
-                // Actualizar marcador en el mapa
-                if (!targetMarker) {
-                    targetMarker = L.marker([data.lat, data.lng], { icon: senderIcon }).addTo(map);
-                    targetMarker.bindPopup("Ubicación compartida").openPopup();
-                    map.setView([data.lat, data.lng], 16);
-                } else {
-                    targetMarker.setLatLng([data.lat, data.lng]);
+                // Determinar resultado del sorteo
+                // Verificar si el código ya fue registrado anteriormente (sin repetir)
+                const alreadyUsed = participations.some(item => item.rawCode === code);
+                if (alreadyUsed) {
+                    showGeneralAlert('Este código de compra ya fue registrado anteriormente. No se puede repetir.');
+                    showCodeError('Este código de compra ya fue registrado anteriormente. No se puede repetir.');
+                    purchaseCodeInput.focus();
+                    return;
                 }
 
-                updateDistanceBetweenPoints();
-            }, (error) => {
-                console.error("Error escuchando sala:", error);
-                showToast("Error al recibir datos en vivo", "wifi-off");
+                // Probabilidad fija del 20% de ganar y 80% de no ganar
+                const isWinner = Math.random() < WIN_PROBABILITY;
+
+                // Generar código único de ganador o participación
+                const generatedFolio = generateUniqueFolio(isWinner ? 'DINDON-WIN' : 'DINDON-REG');
+
+                // Crear registro de participación
+                const newEntry = {
+                    id: Date.now(),
+                    date: formatDateTime(new Date()),
+                    name: name,
+                    rawCode: code,
+                    maskedCode: maskPurchaseCode(code),
+                    isWinner: isWinner,
+                    folio: generatedFolio
+                };
+
+                // Guardar en localStorage, actualizar respaldo incrustado en HTML y refrescar tabla
+                participations.unshift(newEntry);
+                saveParticipations(participations);
+                renderHistory();
+
+                // Mostrar modal con resultado
+                openResultModal(newEntry);
+
+                // Resetear formulario
+                form.reset();
+                resetCodeIndicators();
             });
-        }
 
-        function updateDistanceBetweenPoints() {
-            if (!state.targetPosition) return;
-
-            if (!state.myPosition) {
-                els.distanceValue.textContent = "Activa tu GPS para calcular";
-                return;
+            function resetCodeIndicators() {
+                digitCounter.textContent = '0 / 10 dígitos';
+                digitCounter.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 transition-colors';
+                digitProgressBar.style.width = '0%';
+                digitProgressBar.className = 'h-full bg-slate-300 transition-all duration-300 rounded-full';
+                codeStatusIcon.innerHTML = '';
+                codeError.classList.add('hidden');
             }
 
-            const dist = calculateDistance(
-                state.myPosition.lat,
-                state.myPosition.lng,
-                state.targetPosition.lat,
-                state.targetPosition.lng
-            );
-
-            els.distanceValue.textContent = formatDistance(dist);
-
-            // Dibujar línea punteada entre ambos puntos en el mapa
-            const latlngs = [
-                [state.myPosition.lat, state.myPosition.lng],
-                [state.targetPosition.lat, state.targetPosition.lng]
-            ];
-
-            if (!connectionLine) {
-                connectionLine = L.polyline(latlngs, {
-                    color: '#3b82f6',
-                    weight: 3,
-                    opacity: 0.7,
-                    dashArray: '8, 8'
-                }).addTo(map);
-            } else {
-                connectionLine.setLatLngs(latlngs);
-            }
-        }
-
-        // ==========================================
-        // 8. EVENTOS DE INTERFAZ Y COMPARTIR
-        // ==========================================
-        els.btnToggleBroadcast.addEventListener('click', toggleBroadcast);
-
-        els.toggleModeBtn.addEventListener('click', () => {
-            switchMode(state.mode === 'sender' ? 'receiver' : 'sender');
-        });
-
-        els.btnRetryGps.addEventListener('click', () => {
-            startGpsTracking(state.mode === 'receiver');
-        });
-
-        els.btnCenterMap.addEventListener('click', () => {
-            if (state.mode === 'receiver' && state.targetPosition) {
-                if (state.myPosition) {
-                    const bounds = L.latLngBounds([
-                        [state.myPosition.lat, state.myPosition.lng],
-                        [state.targetPosition.lat, state.targetPosition.lng]
-                    ]);
-                    map.fitBounds(bounds, { padding: [50, 50] });
-                } else {
-                    map.setView([state.targetPosition.lat, state.targetPosition.lng], 16);
-                }
-            } else if (state.myPosition) {
-                map.setView([state.myPosition.lat, state.myPosition.lng], 16);
-            } else {
-                showToast("Aún no se detecta ubicación", "map-pin");
-            }
-        });
-
-        // Copiar enlace al portapapeles (usando execCommand por compatibilidad con iframes)
-        els.btnCopyLink.addEventListener('click', () => {
-            if (!state.roomId) {
-                showToast("Primero inicia la transmisión en vivo", "info");
-                return;
-            }
-            els.shareUrlInput.select();
-            els.shareUrlInput.setSelectionRange(0, 99999);
-            try {
-                document.execCommand('copy');
-                showToast("Enlace copiado al portapapeles", "check");
-            } catch (err) {
-                showToast("No se pudo copiar el enlace", "alert-circle");
-            }
-        });
-
-        // Compartir por WhatsApp
-        els.btnWhatsapp.addEventListener('click', () => {
-            if (!state.roomId) {
-                showToast("Primero inicia la transmisión en vivo", "info");
-                return;
-            }
-            const link = els.shareUrlInput.value;
-            const text = encodeURIComponent(`Sigue mi ubicación en tiempo real aquí: ${link}`);
-            window.open(`https://api.whatsapp.com/send?text=${text}`, '_blank');
-        });
-
-        // Compartir nativo (Web Share API)
-        els.btnNativeShare.addEventListener('click', async () => {
-            if (!state.roomId) {
-                showToast("Primero inicia la transmisión en vivo", "info");
-                return;
-            }
-            const link = els.shareUrlInput.value;
-            if (navigator.share) {
+            // -----------------------------------------------------------------
+            // 5. HISTORIAL Y PERSISTENCIA EN LOCALSTORAGE + HTML INCRUSTADO
+            // -----------------------------------------------------------------
+            function loadParticipations() {
+                let embeddedList = [];
                 try {
-                    await navigator.share({
-                        title: 'Mi ubicación en tiempo real',
-                        text: 'Sigue mi recorrido en vivo en RadarLive:',
-                        url: link
-                    });
+                    const embeddedEl = document.getElementById('embedded-records');
+                    if (embeddedEl && embeddedEl.textContent.trim()) {
+                        embeddedList = JSON.parse(embeddedEl.textContent.trim());
+                    }
                 } catch (err) {
-                    // Usuario canceló compartir
+                    console.error('Error leyendo registros incrustados en el HTML:', err);
                 }
-            } else {
-                els.btnCopyLink.click();
+
+                let localList = [];
+                try {
+                    const data = localStorage.getItem(STORAGE_KEY);
+                    localList = data ? JSON.parse(data) : [];
+                } catch (err) {
+                    console.error('Error leyendo localStorage:', err);
+                }
+
+                // Unificar sin duplicados por código de compra
+                const mergedMap = new Map();
+                [...embeddedList, ...localList].forEach(item => {
+                    if (item && item.rawCode) {
+                        mergedMap.set(item.rawCode, item);
+                    }
+                });
+
+                const unified = Array.from(mergedMap.values()).sort((a, b) => (b.id || 0) - (a.id || 0));
+                if (unified.length > 0) {
+                    try {
+                        localStorage.setItem(STORAGE_KEY, JSON.stringify(unified));
+                    } catch (e) {}
+                }
+                return unified;
             }
-        });
 
-        // Eventos del Receptor
-        els.btnJoinRoom.addEventListener('click', () => {
-            subscribeToRoom(els.inputRoomCode.value);
-        });
-
-        els.inputRoomCode.addEventListener('keypress', (e) => {
-            if (e.key === 'Enter') {
-                subscribeToRoom(els.inputRoomCode.value);
+            function saveParticipations(list) {
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+                } catch (err) {
+                    console.error('Error guardando en localStorage:', err);
+                }
+                // Actualizar el nodo JSON dentro del propio documento HTML
+                const embeddedEl = document.getElementById('embedded-records');
+                if (embeddedEl) {
+                    embeddedEl.textContent = JSON.stringify(list);
+                }
             }
-        });
 
-        els.btnEnableMyGps.addEventListener('click', () => {
-            showToast("Activando tu GPS para calcular distancia...", "navigation");
-            startGpsTracking(true);
-        });
+            function renderHistory() {
+                if (participations.length === 0) {
+                    emptyHistoryState.classList.remove('hidden');
+                    historyTableContainer.classList.add('hidden');
+                    clearHistoryBtn.classList.add('hidden');
+                    exportHtmlBtn.classList.add('hidden');
+                    return;
+                }
 
-        // Verificar URL inicial
-        function checkUrlForRoom() {
-            const params = new URLSearchParams(window.location.search);
-            const roomParam = params.get('sala');
-            if (roomParam) {
-                switchMode('receiver');
-                subscribeToRoom(roomParam);
-            } else {
-                // Preparar código de sala inicial y obtener ubicación previa
-                state.roomId = generateRoomCode();
-                els.roomCodeDisplay.textContent = state.roomId;
-                const url = new URL(window.location.href);
-                url.searchParams.set('sala', state.roomId);
-                els.shareUrlInput.value = url.toString();
-                
-                startGpsTracking(false);
+                emptyHistoryState.classList.add('hidden');
+                historyTableContainer.classList.remove('hidden');
+                clearHistoryBtn.classList.remove('hidden');
+                exportHtmlBtn.classList.remove('hidden');
+
+                historyTableBody.innerHTML = participations.map(item => {
+                    const badgeHtml = item.isWinner
+                        ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                               <i data-lucide="check-circle-2" class="w-3 h-3 text-emerald-600"></i> Ganador
+                           </span>`
+                        : `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">
+                               No ganador
+                           </span>`;
+
+                    return `
+                        <tr class="hover:bg-slate-50/80 transition-colors">
+                            <td class="py-3.5 pr-4 text-xs text-slate-500 whitespace-nowrap">${escapeHtml(item.date)}</td>
+                            <td class="py-3.5 px-4 font-semibold text-slate-800 whitespace-nowrap">${escapeHtml(item.name)}</td>
+                            <td class="py-3.5 px-4 font-mono text-xs text-slate-500 whitespace-nowrap">${escapeHtml(item.maskedCode)}</td>
+                            <td class="py-3.5 px-4 whitespace-nowrap">${badgeHtml}</td>
+                            <td class="py-3.5 pl-4 text-right whitespace-nowrap">
+                                <div class="inline-flex items-center gap-2 bg-slate-100/80 border border-slate-200/80 rounded-xl px-2.5 py-1">
+                                    <code class="font-mono text-xs font-bold text-slate-800">${escapeHtml(item.folio)}</code>
+                                    <button 
+                                        type="button" 
+                                        onclick="copyHistoryFolio(this, '${escapeHtml(item.folio)}')"
+                                        title="Copiar código"
+                                        class="text-indigo-600 hover:text-indigo-800 p-1 rounded-lg hover:bg-indigo-50 transition-colors cursor-pointer flex items-center gap-1 text-xs font-semibold"
+                                    >
+                                        <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                                        <span class="copy-label hidden sm:inline">Copiar</span>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+
+                lucide.createIcons();
             }
-        }
 
-        // Arrancar aplicación
-        window.addEventListener('load', () => {
-            initFirebase();
+            // Descargar una copia del archivo HTML actual con los registros guardados adentro
+            exportHtmlBtn.addEventListener('click', () => {
+                const embeddedEl = document.getElementById('embedded-records');
+                if (embeddedEl) {
+                    embeddedEl.textContent = JSON.stringify(participations);
+                }
+                const fullHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+                const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = 'sorteo-dindon-registros.html';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+            });
+
+            // Limpiar historial sin usar confirm() nativo (doble clic de confirmación)
+            let clearConfirmTimeout = null;
+            clearHistoryBtn.addEventListener('click', () => {
+                if (clearHistoryBtn.dataset.confirming === 'true') {
+                    participations = [];
+                    saveParticipations([]);
+                    renderHistory();
+                    clearHistoryBtn.dataset.confirming = 'false';
+                    clearHistoryBtn.innerHTML = `<i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Limpiar historial`;
+                    lucide.createIcons();
+                } else {
+                    clearHistoryBtn.dataset.confirming = 'true';
+                    clearHistoryBtn.innerHTML = `<i data-lucide="alert-circle" class="w-3.5 h-3.5"></i> ¿Confirmar borrado?`;
+                    clearHistoryBtn.classList.add('bg-red-100', 'text-red-700');
+                    lucide.createIcons();
+
+                    clearTimeout(clearConfirmTimeout);
+                    clearConfirmTimeout = setTimeout(() => {
+                        clearHistoryBtn.dataset.confirming = 'false';
+                        clearHistoryBtn.classList.remove('bg-red-100', 'text-red-700');
+                        clearHistoryBtn.innerHTML = `<i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Limpiar historial`;
+                        lucide.createIcons();
+                    }, 3000);
+                }
+            });
+
+            // Función global para copiar desde las filas del historial
+            window.copyHistoryFolio = function(btnElement, folioText) {
+                copyTextToClipboard(folioText, () => {
+                    const label = btnElement.querySelector('.copy-label');
+                    btnElement.classList.remove('text-indigo-600');
+                    btnElement.classList.add('text-emerald-600');
+                    if (label) label.textContent = '¡Copiado!';
+                    
+                    setTimeout(() => {
+                        btnElement.classList.remove('text-emerald-600');
+                        btnElement.classList.add('text-indigo-600');
+                        if (label) label.textContent = 'Copiar';
+                    }, 2000);
+                });
+            };
+
+            // Utilidad compatible con iframes para copiar al portapapeles
+            function copyTextToClipboard(text, onSuccess) {
+                const textArea = document.createElement('textarea');
+                textArea.value = text;
+                textArea.style.position = 'fixed';
+                textArea.style.top = '-9999px';
+                textArea.style.left = '-9999px';
+                document.body.appendChild(textArea);
+                textArea.focus();
+                textArea.select();
+
+                try {
+                    const successful = document.execCommand('copy');
+                    if (successful && onSuccess) {
+                        onSuccess();
+                    }
+                } catch (err) {
+                    console.error('No se pudo copiar el texto:', err);
+                }
+                document.body.removeChild(textArea);
+            }
+
+            // Sanitizar texto para evitar XSS
+            function escapeHtml(str) {
+                const div = document.createElement('div');
+                div.textContent = str;
+                return div.innerHTML;
+            }
         });
     </script>
 </body>
